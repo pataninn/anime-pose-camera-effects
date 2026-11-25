@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useCameraSession } from '@/features/camera-session';
 import { usePoseTracking } from '@/features/pose-tracking';
+import { usePoseTrigger } from '@/features/pose-trigger';
 import { CompassMark } from './CompassMark';
 import { TrackingOverlay } from './TrackingOverlay';
 
@@ -12,8 +13,9 @@ export function CameraStage() {
   const active = camera.state.status === 'ready';
   const pending = camera.state.status === 'requesting';
   const tracking = usePoseTracking(videoRef, camera.state.status === 'ready' ? camera.state.sessionId : null);
+  const trigger = usePoseTrigger(tracking.frameRef, camera.state.status === 'ready' && tracking.state.phase === 'ready' ? camera.state.sessionId : null);
   const trackingStatus = tracking.state.phase === 'error' ? tracking.state.message
-    : tracking.state.phase === 'ready' ? tracking.hasBody ? 'Body found. Find your stance.' : 'Step back so your shoulders, hips, and knees are visible.'
+    : tracking.state.phase === 'ready' ? trigger.message
     : 'Camera ready. Preparing pose tracking...';
   const status = !camera.supported
     ? 'Camera access needs Chrome on HTTPS or localhost.'
@@ -41,7 +43,7 @@ export function CameraStage() {
           {active && tracking.state.phase === 'error' && <button className="button button-secondary" type="button" onClick={tracking.retry}>Retry tracking</button>}
         </div>
         <div className="feedback-row"><p id="camera-setup-note" className={`status-text${camera.state.status === 'error' ? ' is-error' : ''}`} role="status">{status}</p><span className="hold-duration">0.5 sec hold</span></div>
-        <progress className="pose-progress" max={1} value={0} aria-label="Pose hold" />
+        <progress className="pose-progress" max={1} value={trigger.progress} aria-label="Pose hold" />
         <p className="effects-description">{effectsEnabled ? 'Blue silver effects enabled.' : 'Effects paused. Pose feedback will stay available.'}</p>
       </div>
     </section>

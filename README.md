@@ -1,6 +1,6 @@
 # Blue Silver Afterglow
 
-A browser-only React and TypeScript camera prototype, built with Vite. MediaPipe tracks one person's body locally; recognition and the Canvas effect are added in subsequent task commits.
+A browser-only React and TypeScript camera prototype, built with Vite. MediaPipe tracks one person's body locally; a squat-and-forward-arm matcher produces a timed activation. The Canvas effect is added in the next task commit.
 
 ## Run
 
@@ -33,3 +33,9 @@ The app has no backend, database, telemetry, or video-upload service. Developmen
 The SDK is pinned to `@mediapipe/tasks-vision@0.10.32`. Its matching SIMD and fallback WASM files are served from `public/mediapipe/0.10.32/wasm/`. The official Lite model is pinned to [float16 version 1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) in `public/models/`. GPU initialization falls back to CPU when needed. Segmentation/masking is disabled in this prototype. SDK/runtime/model assets download from this app's own origin; webcam frames and landmarks are not uploaded or stored. Runtime redistribution includes its Apache 2.0 license under `public/mediapipe/LICENSE.txt`.
 
 Model output is estimated geometry, not a calibrated measurement. Passing synthetic/browser tests does not establish recognition accuracy on a real person's webcam.
+
+## Pose recognition and timing
+
+`src/features/pose-trigger/` owns pure reference-based matching and a separate timed state machine. Lower into a wide squat with thighs roughly horizontal, keep the torso upright, and extend either arm toward the camera near shoulder height. The other arm is unrestricted. This checks estimated arm position, not palm orientation or finger shape. Estimated world/depth geometry helps distinguish a forward reach from a sideways arm; tolerances are tunable heuristics.
+
+Hold the valid pose for 500 ms. A new fresh observation is required to finish the hold; a frozen/cached frame cannot trigger it. After activation, a 2000 ms cooldown and a confident pose release are both required before rearming. Tracking loss, excessive observation gaps and hidden tabs interrupt pending holds. Session changes reset the controller. React receives throttled progress and meaningful state messages; landmark buffers stay outside React state.

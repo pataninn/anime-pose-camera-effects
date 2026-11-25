@@ -3,9 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CameraStage } from './CameraStage';
 
-vi.mock('@/features/pose-tracking', () => ({
-  usePoseTracking: () => ({ state: { phase: 'idle' }, hasBody: false, frameRef: { current: null }, retry: vi.fn() }),
-}));
+const trackingDouble = vi.hoisted(() => ({ state: { phase: 'idle' }, hasBody: false, frameRef: { current: null }, retry: vi.fn() }));
+vi.mock('@/features/pose-tracking', () => ({ usePoseTracking: () => trackingDouble }));
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 
