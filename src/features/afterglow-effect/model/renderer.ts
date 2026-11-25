@@ -6,6 +6,7 @@ import { createPersonCompositor, validMaskedFrame, type OwnedMaskedFrame } from 
 export interface MaskedAuraFrame { readonly image: OwnedMaskedFrame; readonly layout: LiveAuraLayout }
 
 export interface AfterglowRenderer {
+  getMode?(): 'idle' | 'preview' | 'overlay' | 'masked';
   startLive(packet: LiveAuraLayout, options?: { readonly startedAtMs?: number; readonly reducedMotion?: boolean }): boolean;
   updateLayout(packet: LiveAuraLayout): void;
   release(): void;
@@ -53,13 +54,14 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
   let disposed = false;
   let masked: MaskedAuraFrame | null = null;
   let compositor: ReturnType<typeof createPersonCompositor> | null = null;
+  let renderMode: 'idle' | 'preview' | 'overlay' | 'masked' = 'idle';
   function erase(): void {
     context!.setTransform(1, 0, 0, 1, 0, 0); context!.clearRect(0, 0, canvas.width, canvas.height); context!.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function clear(): void {
     generation += 1;
     if (handle !== null) cancelFrame(handle);
-    handle = null; active = null; lastTime = null; masked = null; compositor?.clear(); erase();
+    handle = null; active = null; lastTime = null; masked = null; renderMode = 'idle'; compositor?.clear(); erase();
   }
   function release(): void { if (active && active.releasedAtMs === null) active.releasedAtMs = now(); }
   function fresh(packet: LiveAuraLayout, time: number): boolean {
@@ -88,7 +90,8 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
       ? masked : null;
     const projection = projectAuraLayout(active.releasedAtMs === null && pair ? pair.layout.layout : active.current, transform);
     erase();
-    if (!sample || !projection) { active = null; masked = null; compositor?.clear(); return; }
+    if (!sample || !projection) { active = null; masked = null; renderMode = 'idle'; compositor?.clear(); return; }
+    renderMode = active.mode === 'preview' ? 'preview' : 'overlay';
     context!.save();
     context!.beginPath();
     context!.rect(transform.offsetX, transform.offsetY, transform.sourceWidthPx * transform.scale, transform.sourceHeightPx * transform.scale);
@@ -96,6 +99,7 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
     if (pair) {
       compositor ??= createPersonCompositor(canvas.ownerDocument);
       if (compositor.prepare(pair.image)) {
+        renderMode = 'masked';
         compositor.base(context!, pair.image, transform);
         drawAfterglow(context!, projection, sample, 'rear');
         compositor.person(context!, transform);
@@ -138,5 +142,5 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
   }
   const hidden = () => { if (canvas.ownerDocument.hidden) clear(); };
   canvas.ownerDocument.addEventListener('visibilitychange', hidden);
-  return { startLive, updateLayout, release, preview, resize, clear, setMaskedFrame(frame) { masked = frame; }, dispose() { if (disposed) return; clear(); compositor?.dispose(); disposed = true; transform = null; canvas.ownerDocument.removeEventListener('visibilitychange', hidden); } };
+  return { startLive, updateLayout, release, preview, resize, clear, getMode: () => renderMode, setMaskedFrame(frame) { masked = frame; }, dispose() { if (disposed) return; clear(); compositor?.dispose(); disposed = true; transform = null; canvas.ownerDocument.removeEventListener('visibilitychange', hidden); } };
 }

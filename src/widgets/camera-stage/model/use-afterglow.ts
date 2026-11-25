@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createAfterglowRenderer, type AfterglowRenderer } from '@/features/afterglow-effect';
 import type { PoseTriggerEvent, TriggerPhase } from '@/features/pose-trigger';
-import type { TrackedMaskedFrame } from '@/features/pose-tracking';
+import type { MaskState, TrackedMaskedFrame } from '@/features/pose-tracking';
 import { deriveAuraLayout } from '@/entities/pose';
 import type { AuraLayout, LiveAuraLayout } from '@/shared/lib/aura-layout';
 import { createDisplayTransform } from '@/shared/lib/display-transform';
@@ -32,6 +32,8 @@ interface Options {
   readonly layoutRef: RefObject<LiveAuraLayout | null>;
   readonly onInterrupt: () => void;
   readonly maskedFrameRef?: RefObject<TrackedMaskedFrame | null>;
+  readonly maskingRequested?: boolean;
+  readonly maskState?: MaskState;
 }
 export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, videoRef: RefObject<HTMLVideoElement | null>, options: Options) {
   const renderer = useRef<AfterglowRenderer | null>(null);
@@ -42,6 +44,8 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
   current.current = options;
   const previousSettings = useRef({ enabled: options.enabled, reducedMotion: options.reducedMotion });
   const [available, setAvailable] = useState(true);
+  const [depthMode, setDepthMode] = useState<'waiting' | 'ready' | 'overlay'>('waiting');
+  const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -86,6 +90,7 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
 
   useEffect(() => {
     renderer.current?.clear(); mode.current = null;
+    setPreviewing(false);
     const changed = previousSettings.current.enabled !== options.enabled || previousSettings.current.reducedMotion !== options.reducedMotion;
     previousSettings.current = { enabled: options.enabled, reducedMotion: options.reducedMotion };
     if (changed) options.onInterrupt();
@@ -110,13 +115,23 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     let disposed = false;
     let paired: TrackedMaskedFrame | null = null;
     let pairedLayout: ReturnType<typeof deriveAuraLayout> | null = null;
+    let lastStatusTime = -Infinity;
     const tick = () => {
       if (disposed || document.hidden) return;
       const latest = current.current;
       const nextPair = latest.maskedFrameRef?.current ?? null;
       if (nextPair !== paired) { paired = nextPair; pairedLayout = nextPair ? deriveAuraLayout(nextPair.frame) : null; }
-      renderer.current?.setMaskedFrame?.(latest.enabled && (mode.current === 'live' || mode.current === 'releasing') && paired && pairedLayout?.usable
+      renderer.current?.setMaskedFrame?.(latest.maskingRequested !== false && latest.enabled && (mode.current === 'live' || mode.current === 'releasing') && paired && pairedLayout?.usable
         ? { image: paired.image, layout: pairedLayout.packet } : null);
+      if (performance.now() - lastStatusTime >= 100) {
+        const image = paired?.image;
+        const freshPair = pairedLayout?.usable && image && !image.disposed && image.sessionId === latest.sessionId
+          && image.timestampMs <= performance.now() && performance.now() - image.timestampMs <= 200;
+        const actualMode = renderer.current?.getMode?.();
+        setDepthMode(freshPair && (mode.current !== 'live' || actualMode === 'masked') ? 'ready'
+          : latest.maskState === 'waiting' ? 'waiting' : 'overlay');
+        lastStatusTime = performance.now();
+      }
       if (mode.current === 'live') {
         const packet = latest.layoutRef.current;
         const now = performance.now();
@@ -137,19 +152,31 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
   }, [options.sessionId]);
 
   useEffect(() => {
-    const visibility = () => { if (document.hidden) { renderer.current?.clear(); mode.current = null; } };
+    const visibility = () => { if (document.hidden) { renderer.current?.clear(); mode.current = null; setPreviewing(false); } };
     document.addEventListener('visibilitychange', visibility);
     return () => document.removeEventListener('visibilitychange', visibility);
   }, []);
+  useEffect(() => {
+    if (!previewing) return;
+    let disposed = false; let handle = 0;
+    const tick = () => {
+      if (disposed) return;
+      if (renderer.current?.getMode?.() === 'idle') { setPreviewing(false); return; }
+      handle = requestAnimationFrame(tick);
+    };
+    handle = requestAnimationFrame(tick);
+    return () => { disposed = true; cancelAnimationFrame(handle); };
+  }, [previewing]);
 
   return {
     available,
+    depthMode, previewing,
     preview: () => {
       if (!current.current.enabled) return;
       current.current.onInterrupt();
       resizeRenderer.current();
-      if (renderer.current?.preview(DEMO_AURA_LAYOUT, { reducedMotion: current.current.reducedMotion })) mode.current = 'preview';
+      if (renderer.current?.preview(DEMO_AURA_LAYOUT, { reducedMotion: current.current.reducedMotion })) { mode.current = 'preview'; setPreviewing(true); }
     },
-    clear: () => { mode.current = null; renderer.current?.clear(); },
+    clear: () => { mode.current = null; renderer.current?.clear(); setPreviewing(false); },
   };
 }

@@ -13,6 +13,7 @@ export function PoseGuide() {
         <li><span className="step-number">03</span><div><h3>Reach forward</h3><p>Reach either arm toward the camera. A relaxed bend is fine. Hold for 0.5 seconds.</p></div></li>
       </ol>
       <p className="guide-note">We check your arm position, not your fingers.</p>
+      <p className="guide-note">Person masking places the glow behind you when available. Turn it off for simpler effects.</p>
       <div className="reset-note"><span className="reset-line" aria-hidden="true" /><p>Hold your stance to sustain the aura. Stand up or lower your arm to release it, then reset for your next afterglow.</p></div>
     </aside>
   );

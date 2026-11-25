@@ -39,6 +39,28 @@ function harness(loadModel?: (signal: AbortSignal) => Promise<PoseModel>, maskin
 }
 
 describe('pose inference scheduling', () => {
+  it('applies a preference changed during pending initialization at the safe model boundary', async () => {
+    let finish!:(model:PoseModel)=>void;const pending=new Promise<PoseModel>(resolve=>{finish=resolve;});const h=harness(()=>pending,true);
+    Object.defineProperty(h.model,'maskingEnabled',{value:false});h.model.setMasking=vi.fn(async()=>undefined);
+    const started=h.tracker.start();h.tracker.setMaskingRequested(false);h.tracker.setMaskingRequested(true);finish(h.model);await started;
+    await vi.waitFor(()=>expect(h.model.setMasking).toHaveBeenCalledWith(true));h.tracker.stop();
+  });
+  it('switches normal mask preference without restarting tracking and skips capture/readback while off', async () => {
+    const capture=vi.fn();vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:capture,clearRect:vi.fn()} as unknown as CanvasRenderingContext2D);
+    const h=harness(undefined,true);h.model.setMasking=vi.fn(async()=>undefined);
+    await h.tracker.start();h.tick(100,1);const generation=h.frames.at(-1)!.generation;
+    h.tracker.setMaskingRequested(false);capture.mockClear();h.tick(150,2);
+    expect(capture).not.toHaveBeenCalled();expect(h.model.detect).toHaveBeenLastCalledWith(h.video,150,false,undefined);
+    h.tracker.setMaskingRequested(true);h.tick(200,3);
+    expect(capture).toHaveBeenCalledOnce();expect(h.frames.at(-1)!.generation).toBe(generation);expect(h.model.setMasking).not.toHaveBeenCalled();expect(h.model.close).not.toHaveBeenCalled();h.tracker.stop();vi.restoreAllMocks();
+  });
+  it('serializes explicit retry configuration and ignores completion after stop', async () => {
+    const h=harness(undefined,true);Object.defineProperty(h.model,'maskingEnabled',{value:false});
+    let finish!:()=>void;h.model.setMasking=vi.fn(()=>new Promise<void>(resolve=>{finish=resolve;}));
+    await h.tracker.start();h.tracker.setMaskingRequested(false);h.tracker.setMaskingRequested(true);
+    await vi.waitFor(()=>expect(h.model.setMasking).toHaveBeenCalledWith(true));expect(h.callbacks.size).toBe(0);
+    h.tracker.stop();finish();await Promise.resolve();await Promise.resolve();expect(h.callbacks.size).toBe(0);expect(h.model.close).toHaveBeenCalledOnce();
+  });
   it('publishes exact capture/pose identity, disposes replacements and clears hidden/stop packets', async () => {
     vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn(),clearRect:vi.fn()} as unknown as CanvasRenderingContext2D);
     const h=harness(undefined,true);

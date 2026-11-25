@@ -18,6 +18,7 @@ export interface PoseObservation {
 
 export interface PoseModel {
   readonly delegate: 'GPU' | 'CPU';
+  readonly maskingEnabled?: boolean;
   detect(image: HTMLVideoElement | HTMLCanvasElement, timestampMs: number, copyMask?: boolean, reuseAlpha?: Uint8ClampedArray): PoseObservation;
   setMasking?(enabled: boolean): Promise<void>;
   close(): void;

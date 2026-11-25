@@ -36,6 +36,7 @@ export async function loadPoseModel(signal: AbortSignal, masking = false): Promi
   assertActive(signal);
   // CPU produced valid masks in the pinned native smoke; headless GPU returned an empty mask.
   let delegate: 'GPU' | 'CPU' = masking ? 'CPU' : 'GPU';
+  let maskingEnabled = masking;
   const create = (selected: 'GPU' | 'CPU', masks = masking) => PoseLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: MODEL_PATH, delegate: selected },
     runningMode: 'VIDEO',
@@ -48,6 +49,7 @@ export async function loadPoseModel(signal: AbortSignal, masking = false): Promi
   const model = await create(delegate).catch(async () => {
     assertActive(signal);
     delegate = 'CPU';
+    maskingEnabled = false;
     return create('CPU', false);
   });
   if (signal.aborted) {
@@ -55,9 +57,21 @@ export async function loadPoseModel(signal: AbortSignal, masking = false): Promi
     assertActive(signal);
   }
   let closed = false;
+  let nativeClosed = false;
+  let configuring: Promise<void> | null = null;
+  const closeNative = () => { if (!nativeClosed) { nativeClosed = true; model.close(); } };
   return {
-    delegate,
-    setMasking: (enabled) => model.setOptions({ outputSegmentationMasks: enabled }),
+    get delegate() { return delegate; },
+    get maskingEnabled() { return maskingEnabled; },
+    async setMasking(enabled) {
+      if (closed) throw new DOMException('Tracking session cancelled.', 'AbortError');
+      const operation = model.setOptions(enabled ? { outputSegmentationMasks: true, baseOptions: { delegate: 'CPU' } } : { outputSegmentationMasks: false });
+      configuring = operation;
+      try {
+        await operation;
+        if (!closed) { maskingEnabled = enabled; if (enabled) delegate = 'CPU'; }
+      } finally { if (configuring === operation) configuring = null; if (closed) closeNative(); }
+    },
     detect(image, timestampMs, copyMask = false, reuseAlpha) {
       let observation: PoseObservation = { landmarks: [] };
       // Callback results are borrowed: copy only numeric landmarks before the callback returns.
@@ -75,7 +89,8 @@ export async function loadPoseModel(signal: AbortSignal, masking = false): Promi
     close() {
       if (closed) return;
       closed = true;
-      model.close();
+      // A pending SDK graph rebuild owns the task until it settles; close it once afterwards.
+      if (!configuring) closeNative();
     },
   };
 }

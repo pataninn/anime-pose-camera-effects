@@ -5,10 +5,21 @@ import { App } from '@/app/App';
 
 vi.mock('@/features/afterglow-effect', () => ({
   AFTERGLOW_RELEASE_MS: 220,
-  createAfterglowRenderer: () => ({ startLive: vi.fn(), updateLayout: vi.fn(), release: vi.fn(), preview: vi.fn(), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
+  createAfterglowRenderer: () => ({ startLive: vi.fn(), updateLayout: vi.fn(), release: vi.fn(), preview: vi.fn(() => true), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
 }));
 
 describe('application foundation', () => {
+  it('lets keyboard users choose simpler effects independently of Effects before starting a camera', async () => {
+    const user=userEvent.setup();render(<App />);
+    const masking=screen.getByRole('checkbox',{name:'Person masking'});
+    expect(masking).toBeChecked();masking.focus();await user.keyboard('[Space]');
+    expect(masking).not.toBeChecked();expect(screen.getByText('Simpler overlay effects selected.')).toBeVisible();
+    await user.click(screen.getByRole('checkbox',{name:'Effects'}));expect(masking).not.toBeChecked();
+    await user.click(masking);expect(masking).toBeChecked();
+    await user.click(screen.getByRole('checkbox',{name:'Effects'}));expect(masking).toBeChecked();
+    expect(screen.getByText('Person masking places the glow behind you when your camera is on.')).toBeVisible();
+    expect(screen.getByRole('button',{name:'Start camera'})).toBeDisabled();
+  });
   it('mounts the app through its configured source alias', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Blue Silver Afterglow', level: 1 })).toBeVisible();
@@ -38,7 +49,7 @@ describe('application foundation', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Preview effect' }));
-    expect(screen.getByText('Preview shows the artwork for a few seconds without checking your pose.')).toBeVisible();
+    expect(screen.getByText('Preview shows the artwork without checking your pose or person outline.')).toBeVisible();
     expect(screen.queryByText('Afterglow released.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Effects' }));
     expect(screen.getByRole('button', { name: 'Preview effect' })).toBeDisabled();

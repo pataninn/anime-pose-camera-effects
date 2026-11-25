@@ -3,7 +3,7 @@ import type { PoseFrame } from '@/entities/pose';
 import { createPoseTracker } from './pose-tracker';
 import type { MaskState, TrackedMaskedFrame, TrackingState } from './types';
 
-export function usePoseTracking(videoRef: RefObject<HTMLVideoElement | null>, sessionId: number | null) {
+export function usePoseTracking(videoRef: RefObject<HTMLVideoElement | null>, sessionId: number | null, maskingRequested = true) {
   const [state, setState] = useState<TrackingState>({ phase: 'idle' });
   const [hasBody, setHasBody] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -12,6 +12,8 @@ export function usePoseTracking(videoRef: RefObject<HTMLVideoElement | null>, se
   // This ref owns transferred packets; readers borrow until replacement/disposal.
   const maskedFrameRef = useRef<TrackedMaskedFrame | null>(null);
   const [maskState, setMaskState] = useState<MaskState>('waiting');
+  const requested = useRef(maskingRequested); requested.current = maskingRequested;
+  const controller = useRef<ReturnType<typeof createPoseTracker> | null>(null);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -23,6 +25,7 @@ export function usePoseTracking(videoRef: RefObject<HTMLVideoElement | null>, se
     let active = true;
     const tracker = createPoseTracker({
       video, sessionId,
+      maskingRequested: requested.current,
       onState: (next) => { if (active) setState(next); },
       onMaskState: (next) => { if (active) setMaskState(next); },
       onMaskedFrame: (next) => {
@@ -39,13 +42,16 @@ export function usePoseTracking(videoRef: RefObject<HTMLVideoElement | null>, se
         }
       },
     });
+    controller.current = tracker;
     void tracker.start();
     return () => {
       active = false;
       tracker.stop();
+      if (controller.current === tracker) controller.current = null;
       frameRef.current = null;
     };
   }, [videoRef, sessionId, retryKey]);
+  useEffect(() => { controller.current?.setMaskingRequested(maskingRequested); }, [maskingRequested]);
 
   return { state, hasBody, frameRef, maskedFrameRef, maskState, retry: () => setRetryKey((value) => value + 1) };
 }
