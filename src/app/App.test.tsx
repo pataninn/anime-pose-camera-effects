@@ -1,7 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/App';
+
+vi.mock('@/features/afterglow-effect', () => ({
+  AFTERGLOW_DURATION_MS: 1400,
+  createAfterglowRenderer: () => ({ start: vi.fn(), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
+}));
 
 describe('application foundation', () => {
   it('mounts the app through its configured source alias', () => {
@@ -26,5 +31,15 @@ describe('application foundation', () => {
     expect(screen.getByRole('complementary', { name: 'Make it yours.' })).toBeVisible();
     expect(screen.getByText(/Extend either arm toward the camera/)).toBeVisible();
     expect(screen.getByRole('progressbar', { name: 'Pose hold' })).toHaveAttribute('value', '0');
+  });
+
+  it('offers a clearly labeled preview without reporting pose recognition success', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Preview effect' }));
+    expect(screen.getByText('Preview plays the artwork without checking your pose.')).toBeVisible();
+    expect(screen.queryByText('Afterglow released.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Effects' }));
+    expect(screen.getByRole('button', { name: 'Preview effect' })).toBeDisabled();
   });
 });

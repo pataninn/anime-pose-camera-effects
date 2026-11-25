@@ -71,6 +71,9 @@ h1 { margin: 18px 0 16px; font-size: clamp(36px, 4.2vw, 56px); font-weight: 600;
 .button-primary:hover:not(:disabled) { background: #c1edff; }
 .button-secondary { color: var(--color-text); border-color: var(--color-border); background: var(--color-surface-raised); }
 .button-secondary:hover:not(:disabled) { background: #24364d; }
+.button-preview { background: transparent; color: var(--color-accent); border-color: #42627d; margin-left: auto; }
+.button-preview:hover:not(:disabled) { background: var(--color-surface-raised); }
+.afterglow-overlay { z-index: 1; }
 .setting { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--color-muted); font-size: 13px; cursor: pointer; }
 .setting input { margin: 0; width: 16px; height: 16px; }
 .feedback-row { margin-top: 19px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
@@ -127,6 +130,7 @@ h1 { margin: 18px 0 16px; font-size: clamp(36px, 4.2vw, 56px); font-weight: 600;
   .camera-placeholder p { font-size: 11px; }
   .stage-caption { display: none; }
   .control-row { gap: 16px; }
+  .button-preview { margin-left: 0; }
   .feedback-row { gap: 8px; }
   .status-text { font-size: 12px; }
 }

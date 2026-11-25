@@ -1,6 +1,6 @@
 # Blue Silver Afterglow
 
-A browser-only React and TypeScript camera prototype, built with Vite. MediaPipe tracks one person's body locally; a squat-and-forward-arm matcher produces a timed activation. The Canvas effect is added in the next task commit.
+A browser-only React + TypeScript + Vite camera effect. MediaPipe tracks one person's body locally; holding the reference squat-and-forward-arm pose releases a procedural blue/silver Canvas animation.
 
 ## Run
 
@@ -20,7 +20,22 @@ pnpm build
 pnpm preview
 ```
 
-`src/app/` owns startup and shared styles. `src/pages/camera/` composes the experience and pose instructions; `src/widgets/camera-stage/` owns the stage and controls. `src/features/camera-session/` owns video-only permission, playback readiness, errors and cleanup; it releases streams even when a request finishes after Stop. Source imports use the `@/` alias. Tests run in Vitest with React Testing Library and jsdom. The production build is generated in `dist/`.
+## Codebase
+
+| Location | Responsibility |
+| --- | --- |
+| `src/app/` | Startup and global CSS tokens/styles |
+| `src/pages/camera/` | Camera page and pose instructions |
+| `src/widgets/camera-stage/` | Coordinates video, tracking, trigger, overlay and controls |
+| `src/features/camera-session/` | Permission, playback readiness, retry and stream cleanup |
+| `src/features/pose-tracking/` | SDK loading, inference scheduling and model disposal |
+| `src/features/pose-trigger/` | Pure pose matching and hold/cooldown/release state machine |
+| `src/features/afterglow-effect/` | Bounded procedural Canvas animation |
+| `src/entities/pose/` | Landmark types and body geometry |
+| `src/shared/lib/display-transform/` | Source-to-stage crop, mirror and DPR mapping |
+| `public/` | Versioned model and matching WASM runtime assets |
+
+The stage coordinates features through their public exports; sibling features do not import each other. Imports use `@/` for `src/`. Tests are colocated Vitest/React Testing Library tests with synthetic fixtures and mocked browser boundaries. Vite produces the static `dist/` build.
 
 Start camera explicitly grants webcam access. The preview is mirrored and contained without cropping. Stop releases the stream. Use localhost or HTTPS in desktop Chrome; permission denial, no/busy device and disconnected-camera states provide retry guidance.
 
@@ -32,10 +47,18 @@ The app has no backend, database, telemetry, or video-upload service. Developmen
 
 The SDK is pinned to `@mediapipe/tasks-vision@0.10.32`. Its matching SIMD and fallback WASM files are served from `public/mediapipe/0.10.32/wasm/`. The official Lite model is pinned to [float16 version 1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) in `public/models/`. GPU initialization falls back to CPU when needed. Segmentation/masking is disabled in this prototype. SDK/runtime/model assets download from this app's own origin; webcam frames and landmarks are not uploaded or stored. Runtime redistribution includes its Apache 2.0 license under `public/mediapipe/LICENSE.txt`.
 
-Model output is estimated geometry, not a calibrated measurement. Passing synthetic/browser tests does not establish recognition accuracy on a real person's webcam.
+Model output is estimated geometry, not a calibrated measurement. Desktop Chrome is the prototype target; the layout adapts to narrow screens but mobile-camera compatibility is not promised. Native model execution and UI wiring were checked using controlled browser streams. A physical person performing the pose has not been validated here, so tune matching tolerances on your camera before relying on recognition accuracy.
 
 ## Pose recognition and timing
 
 `src/features/pose-trigger/` owns pure reference-based matching and a separate timed state machine. Lower into a wide squat with thighs roughly horizontal, keep the torso upright, and extend either arm toward the camera near shoulder height. The other arm is unrestricted. This checks estimated arm position, not palm orientation or finger shape. Estimated world/depth geometry helps distinguish a forward reach from a sideways arm; tolerances are tunable heuristics.
 
 Hold the valid pose for 500 ms. A new fresh observation is required to finish the hold; a frozen/cached frame cannot trigger it. After activation, a 2000 ms cooldown and a confident pose release are both required before rearming. Tracking loss, excessive observation gaps and hidden tabs interrupt pending holds. Session changes reset the controller. React receives throttled progress and meaningful state messages; landmark buffers stay outside React state.
+
+## Effects
+
+The 1400 ms front-only animation uses rings, a compass motif and a fixed spark population. It is original procedural artwork; no Akaza footage or character replacement is used. The effect snapshots the detected pose's anchor and uses the same mirrored/contained source transform as tracking. No segmentation/masking is included.
+
+Effects can be disabled without stopping recognition. Preview effect plays only the artwork and never reports pose-detection success. The browser's reduced-motion preference switches to a calm glow/compass fade. Stop, hidden tabs, changed sessions and unmount clear drawing work and release owned resources.
+
+The core data flow is: webcam -> MediaPipe landmarks -> pure matcher -> timed trigger -> Canvas renderer. Webcam frames and landmarks remain transient on-device. There is no recording, backend, database, analytics or paid inference API.
