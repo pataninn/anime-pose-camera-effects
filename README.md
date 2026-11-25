@@ -20,6 +20,6 @@ pnpm build
 pnpm preview
 ```
 
-`src/app/` owns the application shell and styles. Source imports use the `@/` alias. Tests run in Vitest with React Testing Library and jsdom. The production build is generated in `dist/`.
+`src/app/` owns startup and shared styles. `src/pages/camera/` composes the experience and pose instructions; `src/widgets/camera-stage/` owns the stage and controls. Source imports use the `@/` alias. Tests run in Vitest with React Testing Library and jsdom. The production build is generated in `dist/`.
 
 The app has no backend, database, telemetry, or video-upload service. Development dependencies run locally; the production app is static.
