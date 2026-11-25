@@ -2,25 +2,29 @@ import { useRef, useState } from 'react';
 import { useCameraSession } from '@/features/camera-session';
 import { usePoseTracking } from '@/features/pose-tracking';
 import { DEFAULT_TRIGGER_CONFIG, usePoseTrigger } from '@/features/pose-trigger';
-import { AFTERGLOW_DURATION_MS } from '@/features/afterglow-effect';
+import { AFTERGLOW_RELEASE_MS } from '@/features/afterglow-effect';
 import { CompassMark } from './CompassMark';
 import { TrackingOverlay } from './TrackingOverlay';
-import { useAfterglow } from '../model/use-afterglow';
+import { useAfterglow, useReducedMotion } from '../model/use-afterglow';
+import { useAuraFraming } from '../model/use-aura-framing';
 
-const TRIGGER_CONFIG = { ...DEFAULT_TRIGGER_CONFIG, effectDurationMs: AFTERGLOW_DURATION_MS };
+const TRIGGER_CONFIG = { ...DEFAULT_TRIGGER_CONFIG, releaseFadeMs: AFTERGLOW_RELEASE_MS };
 
 export function CameraStage() {
   const [effectsEnabled, setEffectsEnabled] = useState(true);
   const [showTracking, setShowTracking] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const effectCanvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
   const camera = useCameraSession(videoRef);
   const active = camera.state.status === 'ready';
   const pending = camera.state.status === 'requesting';
   const tracking = usePoseTracking(videoRef, camera.state.status === 'ready' ? camera.state.sessionId : null);
-  const triggerSessionId = camera.state.status === 'ready' && tracking.state.phase === 'ready' ? camera.state.sessionId : null;
-  const trigger = usePoseTrigger(tracking.frameRef, triggerSessionId, TRIGGER_CONFIG);
-  const effect = useAfterglow(effectCanvasRef, videoRef, trigger.event, triggerSessionId, effectsEnabled);
+  const triggerSessionId = camera.state.status === 'ready' ? camera.state.sessionId : null;
+  const framing = useAuraFraming(stageRef, videoRef);
+  const trigger = usePoseTrigger(tracking.frameRef, triggerSessionId, TRIGGER_CONFIG, framing.resolve);
+  const effect = useAfterglow(effectCanvasRef, videoRef, { event: trigger.event, phase: trigger.phase, sessionId: triggerSessionId, enabled: effectsEnabled, reducedMotion, layoutRef: framing.layoutRef, onInterrupt: trigger.interrupt });
   const trackingStatus = tracking.state.phase === 'error' ? tracking.state.message
     : tracking.state.phase === 'ready' ? trigger.message
     : 'Camera ready. Preparing pose tracking...';
@@ -33,7 +37,7 @@ export function CameraStage() {
   return (
     <section className="camera-card" aria-label="Camera experience">
       <div className="stage-header"><span className="eyebrow">Live stage</span><span className="camera-state"><span className={`state-dot${active ? ' is-active' : ''}`} aria-hidden="true" />{active ? 'Camera live' : pending ? 'Connecting' : 'Camera off'}</span></div>
-      <div className="camera-viewport">
+      <div className="camera-viewport" ref={stageRef}>
         <video ref={videoRef} className={`camera-video${active ? ' is-visible' : ''}`} muted playsInline aria-label="Live camera preview" />
         <TrackingOverlay frameRef={tracking.frameRef} enabled={active && showTracking} />
         <canvas ref={effectCanvasRef} className="camera-overlay afterglow-overlay" aria-hidden="true" />
@@ -53,7 +57,7 @@ export function CameraStage() {
         </div>
         <div className="feedback-row"><p id="camera-setup-note" className={`status-text${camera.state.status === 'error' ? ' is-error' : ''}`} role="status">{status}</p><span className="hold-duration">0.5 sec hold</span></div>
         <progress className="pose-progress" max={1} value={trigger.progress} aria-label="Pose hold" />
-        <p id="effects-description" className="effects-description">{!effect.available ? 'Visual effects are unavailable. Pose feedback still works.' : !effectsEnabled ? 'Effects paused. Pose feedback will stay available.' : effect.reducedMotion ? 'Reduced motion is on. Preview plays a softer glow without checking your pose.' : 'Preview plays the artwork without checking your pose.'}</p>
+        <p id="effects-description" className="effects-description">{!effect.available ? 'Visual effects are unavailable. Pose feedback still works.' : !effectsEnabled ? 'Effects paused. Pose feedback will stay available.' : reducedMotion ? 'Reduced motion is on. The aura uses a steady glow.' : 'Preview shows the artwork for a few seconds without checking your pose.'}</p>
       </div>
     </section>
   );

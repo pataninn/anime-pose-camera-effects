@@ -1,38 +1,36 @@
-export const AFTERGLOW_DURATION_MS = 1400;
+export const AFTERGLOW_PREVIEW_DURATION_MS = 3000;
+export const AFTERGLOW_RELEASE_MS = 220;
 export const MAX_EFFECT_FRAME_GAP_MS = 400;
 export const AFTERGLOW_PARTICLE_COUNT = 64;
-
 export interface AfterglowFrame {
   readonly elapsedMs: number;
-  readonly progress: number;
   readonly opacity: number;
   readonly radiusFactor: number;
   readonly reducedMotion: boolean;
 }
-
-/** The burst has a time-based lifetime, independent of display frame rate. */
-export function sampleAfterglow(elapsedMs: number, reducedMotion: boolean): AfterglowFrame | null {
-  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= AFTERGLOW_DURATION_MS) return null;
-  const progress = elapsedMs / AFTERGLOW_DURATION_MS;
-  const fadeIn = Math.min(1, elapsedMs / 140);
-  const opacity = fadeIn * Math.pow(1 - progress, reducedMotion ? 1 : 1.35);
-  const radiusFactor = reducedMotion ? 0.62 : 0.24 + 0.76 * (1 - Math.pow(1 - progress, 3));
-  return { elapsedMs, progress, opacity, radiusFactor, reducedMotion };
+export function sampleAfterglow(elapsedMs: number, reducedMotion: boolean, releasedForMs: number | null = null): AfterglowFrame | null {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return null;
+  if (releasedForMs !== null && (!Number.isFinite(releasedForMs) || releasedForMs < 0 || releasedForMs >= AFTERGLOW_RELEASE_MS)) return null;
+  const intro = Math.min(1, elapsedMs / 200);
+  const fade = releasedForMs === null ? 1 : 1 - releasedForMs / AFTERGLOW_RELEASE_MS;
+  const radiance = reducedMotion ? 1 : 0.95 + Math.sin(elapsedMs / 900) * 0.05;
+  return { elapsedMs, opacity: intro * fade * radiance, radiusFactor: 0.94 + intro * 0.06, reducedMotion };
 }
-
 export interface SparkSeed {
-  readonly angle: number;
-  readonly delayMs: number;
+  readonly phase: number;
   readonly lifeMs: number;
-  readonly travel: number;
+  readonly column: number;
+  readonly drift: number;
   readonly silver: boolean;
 }
-
-// Fixed seeds keep memory and replay behavior bounded without per-frame randomness.
 export const SPARK_SEEDS: readonly SparkSeed[] = Array.from({ length: AFTERGLOW_PARTICLE_COUNT }, (_, index) => ({
-  angle: index * 2.399963229728653,
-  delayMs: (index % 6) * 24,
-  lifeMs: 540 + ((index * 37) % 380),
-  travel: 0.55 + ((index * 17) % 29) / 38,
-  silver: index % 3 === 0,
+  phase: ((index * 37) % 101) / 101,
+  lifeMs: 1300 + ((index * 113) % 1100),
+  column: ((index * 31) % 97) / 48 - 1,
+  drift: ((index * 13) % 19) / 19 - 0.5,
+  silver: index % 4 === 0,
 }));
+export function risingParticle(seed: SparkSeed, elapsedMs: number) {
+  const progress = ((elapsedMs / seed.lifeMs + seed.phase) % 1 + 1) % 1;
+  return { progress, opacity: Math.sin(progress * Math.PI), horizontal: seed.column + seed.drift * progress };
+}

@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { projectAuraLayout, type AuraLayout } from './index';
+import { createDisplayTransform } from '@/shared/lib/display-transform';
+const layout: AuraLayout = {
+  leftFoot: { x: 0.3, y: 0.95 }, rightFoot: { x: 0.7, y: 0.95 }, groundCenter: { x: 0.5, y: 0.95 },
+  leftShoulder: { x: 0.4, y: 0.25 }, rightShoulder: { x: 0.6, y: 0.25 }, hipCenter: { x: 0.5, y: 0.55 },
+};
+describe('grounded aura projection', () => {
+  it('keeps the foot center fixed even when decorative circle edges clip', () => {
+    const transform = createDisplayTransform({ sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 360, fit: 'contain', mirrored: false })!;
+    const result = projectAuraLayout(layout, transform)!;
+    expect(result.ground).toEqual({ x: 320, y: 342 });
+    expect(result.ground.y + result.radiusY).toBeGreaterThan(360);
+    expect(result.torso.y).toBeLessThan(result.ground.y - 100);
+  });
+  it('uses shared letterbox/mirror mapping and scales with a viewport resize', () => {
+    const base = { sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 640, fit: 'contain' as const, mirrored: true };
+    const shifted = { ...layout, groundCenter: { x: 0.3, y: 0.9 } };
+    const first = projectAuraLayout(shifted, createDisplayTransform(base)!)!;
+    const second = projectAuraLayout(shifted, createDisplayTransform({ ...base, displayWidthPx: 1280, displayHeightPx: 1280 })!)!;
+    expect(first.ground.x).toBeCloseTo(448);
+    expect(second.ground.x).toBeCloseTo(first.ground.x * 2);
+    expect(second.ground.y).toBeCloseTo(first.ground.y * 2);
+  });
+});

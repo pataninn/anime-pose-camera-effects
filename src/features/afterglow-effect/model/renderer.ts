@@ -1,129 +1,123 @@
-import {
-  getCanvasBackingSize,
-  mapNormalizedPoint,
-  type DisplayTransform,
-  type NormalizedPoint,
-} from '@/shared/lib/display-transform';
-import { drawAfterglow } from '../lib/draw-afterglow';
-import { MAX_EFFECT_FRAME_GAP_MS, sampleAfterglow } from './animation';
-
-export interface AfterglowStart {
-  readonly anchor: NormalizedPoint;
-  readonly startedAtMs?: number;
-  readonly reducedMotion?: boolean;
-}
+import { getCanvasBackingSize, type DisplayTransform } from '@/shared/lib/display-transform';
+import { projectAuraLayout, type AuraLayout, type LiveAuraLayout } from '@/shared/lib/aura-layout';
+import { drawAfterglow, prepareAfterglow } from '../lib/draw-afterglow';
+import { AFTERGLOW_PREVIEW_DURATION_MS, MAX_EFFECT_FRAME_GAP_MS, sampleAfterglow } from './animation';
 
 export interface AfterglowRenderer {
-  start(options: AfterglowStart): boolean;
+  startLive(packet: LiveAuraLayout, options?: { readonly startedAtMs?: number; readonly reducedMotion?: boolean }): boolean;
+  updateLayout(packet: LiveAuraLayout): void;
+  release(): void;
+  preview(layout: AuraLayout, options?: { readonly durationMs?: number; readonly reducedMotion?: boolean }): boolean;
   resize(transform: DisplayTransform, dpr?: number): void;
   clear(): void;
   dispose(): void;
 }
-
 export interface AfterglowClock {
   readonly now?: () => number;
   readonly requestFrame?: (callback: FrameRequestCallback) => number;
   readonly cancelFrame?: (handle: number) => void;
 }
-
-interface ActiveBurst {
-  readonly anchor: NormalizedPoint;
+interface ActiveAura {
+  readonly mode: 'live' | 'preview';
   readonly startedAtMs: number;
   readonly reducedMotion: boolean;
+  readonly previewDurationMs: number;
+  current: AuraLayout;
+  target: AuraLayout;
+  packet: LiveAuraLayout | null;
+  releasedAtMs: number | null;
 }
-
+const POINT_KEYS = ['leftFoot', 'rightFoot', 'groundCenter', 'leftShoulder', 'rightShoulder', 'hipCenter'] as const;
+function copyLayout(layout: AuraLayout): AuraLayout {
+  return Object.fromEntries(POINT_KEYS.map((key) => [key, { ...layout[key] }])) as unknown as AuraLayout;
+}
+function smoothLayout(current: AuraLayout, target: AuraLayout, amount: number): AuraLayout {
+  return Object.fromEntries(POINT_KEYS.map((key) => [key, { x: current[key].x + (target[key].x - current[key].x) * amount, y: current[key].y + (target[key].y - current[key].y) * amount }])) as unknown as AuraLayout;
+}
 export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: AfterglowClock = {}): AfterglowRenderer | null {
-  const availableContext = canvas.getContext('2d');
-  if (!availableContext) return null;
-  const context = availableContext;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  prepareAfterglow(context);
   const now = clock.now ?? (() => performance.now());
   const requestFrame = clock.requestFrame ?? ((callback) => requestAnimationFrame(callback));
   const cancelFrame = clock.cancelFrame ?? ((handle) => cancelAnimationFrame(handle));
-  const ownerDocument = canvas.ownerDocument;
   let transform: DisplayTransform | null = null;
   let dpr = 1;
-  let active: ActiveBurst | null = null;
+  let active: ActiveAura | null = null;
   let handle: number | null = null;
-  let lastFrameAtMs: number | null = null;
+  let lastTime: number | null = null;
   let generation = 0;
   let disposed = false;
-
   function erase(): void {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context!.setTransform(1, 0, 0, 1, 0, 0); context!.clearRect(0, 0, canvas.width, canvas.height); context!.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-
   function clear(): void {
     generation += 1;
     if (handle !== null) cancelFrame(handle);
+    handle = null; active = null; lastTime = null; erase();
+  }
+  function release(): void { if (active && active.releasedAtMs === null) active.releasedAtMs = now(); }
+  function fresh(packet: LiveAuraLayout, time: number): boolean {
+    return Number.isFinite(packet.timestampMs) && packet.timestampMs <= time && time - packet.timestampMs <= 200;
+  }
+  function render(expectedGeneration: number): void {
+    if (disposed || expectedGeneration !== generation || !active || !transform) return;
     handle = null;
-    active = null;
-    lastFrameAtMs = null;
-    erase();
-  }
-
-  function render(timestampMs: number, expectedGeneration: number): void {
-    if (disposed || generation !== expectedGeneration || !active || !transform) return;
-    handle = null;
-    if (!Number.isFinite(timestampMs) || ownerDocument.hidden ||
-        (lastFrameAtMs !== null && (timestampMs < lastFrameAtMs || timestampMs - lastFrameAtMs > MAX_EFFECT_FRAME_GAP_MS))) {
-      clear();
-      return;
+    const time = now();
+    if (!Number.isFinite(time) || canvas.ownerDocument.hidden || (lastTime !== null && (time < lastTime || time - lastTime > MAX_EFFECT_FRAME_GAP_MS))) { clear(); return; }
+    const dt = lastTime === null ? 0 : time - lastTime;
+    lastTime = time;
+    if (active.mode === 'live' && active.packet && !fresh(active.packet, time)) release();
+    if (active.mode === 'preview' && time - active.startedAtMs >= active.previewDurationMs) release();
+    if (active.releasedAtMs === null) {
+      const jump = Math.hypot(active.current.groundCenter.x - active.target.groundCenter.x, active.current.groundCenter.y - active.target.groundCenter.y);
+      active.current = jump > 0.22 ? copyLayout(active.target) : smoothLayout(active.current, active.target, 1 - Math.exp(-dt / 75));
     }
-    lastFrameAtMs = timestampMs;
-    const frame = sampleAfterglow(timestampMs - active.startedAtMs, active.reducedMotion);
-    const anchor = mapNormalizedPoint(active.anchor, transform);
+    const motionTime = (active.releasedAtMs ?? time) - active.startedAtMs;
+    const sample = sampleAfterglow(motionTime, active.reducedMotion, active.releasedAtMs === null ? null : time - active.releasedAtMs);
+    const projection = projectAuraLayout(active.current, transform);
     erase();
-    if (!frame || !anchor) {
-      active = null;
-      return;
-    }
-    drawAfterglow(context, anchor, Math.min(transform.displayWidthPx, transform.displayHeightPx) * 0.51, frame);
-    // Use the same clock as start/trigger events: a RAF timestamp can predate a click within its frame.
-    handle = requestFrame(() => render(now(), expectedGeneration));
+    if (!sample || !projection) { active = null; return; }
+    context!.save();
+    context!.beginPath();
+    context!.rect(transform.offsetX, transform.offsetY, transform.sourceWidthPx * transform.scale, transform.sourceHeightPx * transform.scale);
+    context!.clip();
+    drawAfterglow(context!, projection, sample);
+    context!.restore();
+    handle = requestFrame(() => render(expectedGeneration));
   }
-
-  function start(options: AfterglowStart): boolean {
-    if (disposed || !transform || ownerDocument.hidden) return false;
-    const { x, y } = options.anchor;
-    const timestampMs = options.startedAtMs ?? now();
-    if (![x, y, timestampMs].every(Number.isFinite) || x < 0 || x > 1 || y < 0 || y > 1) return false;
-    clear();
-    active = { anchor: { x, y }, startedAtMs: timestampMs, reducedMotion: options.reducedMotion ?? false };
-    render(now(), generation);
-    return active !== null;
+  function begin(next: ActiveAura): boolean {
+    if (disposed || !transform || canvas.ownerDocument.hidden || !projectAuraLayout(next.current, transform)) return false;
+    clear(); active = next; render(generation); return active !== null;
   }
-
-  function resize(nextTransform: DisplayTransform, nextDpr = 1): void {
+  function startLive(packet: LiveAuraLayout, options: { startedAtMs?: number; reducedMotion?: boolean } = {}): boolean {
+    const time = now();
+    if (!fresh(packet, time) || !transform || packet.sourceWidthPx !== transform.sourceWidthPx || packet.sourceHeightPx !== transform.sourceHeightPx) return false;
+    const startedAtMs = options.startedAtMs ?? time;
+    if (!Number.isFinite(startedAtMs) || startedAtMs > time || time - startedAtMs > 250) return false;
+    return begin({ mode: 'live', startedAtMs, reducedMotion: options.reducedMotion ?? false, previewDurationMs: 0, current: copyLayout(packet.layout), target: copyLayout(packet.layout), packet: { ...packet, layout: copyLayout(packet.layout) }, releasedAtMs: null });
+  }
+  function updateLayout(packet: LiveAuraLayout): void {
+    if (!active || active.mode !== 'live' || active.releasedAtMs !== null || !active.packet || !transform) return;
+    if (packet.sessionId !== active.packet.sessionId || packet.sourceWidthPx !== transform.sourceWidthPx || packet.sourceHeightPx !== transform.sourceHeightPx) { clear(); return; }
+    if (packet.frameId <= active.packet.frameId || packet.timestampMs <= active.packet.timestampMs) return;
+    if (!fresh(packet, now()) || packet.timestampMs - active.packet.timestampMs > 250 || !projectAuraLayout(packet.layout, transform)) { release(); return; }
+    active.packet = { ...packet, layout: copyLayout(packet.layout) }; active.target = copyLayout(packet.layout);
+  }
+  function preview(layout: AuraLayout, options: { durationMs?: number; reducedMotion?: boolean } = {}): boolean {
+    const durationMs = options.durationMs ?? AFTERGLOW_PREVIEW_DURATION_MS;
+    if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > 10000) return false;
+    return begin({ mode: 'preview', startedAtMs: now(), reducedMotion: options.reducedMotion ?? false, previewDurationMs: durationMs, current: copyLayout(layout), target: copyLayout(layout), packet: null, releasedAtMs: null });
+  }
+  function resize(next: DisplayTransform, nextDpr = 1): void {
     if (disposed) return;
-    const backing = getCanvasBackingSize(nextTransform.displayWidthPx, nextTransform.displayHeightPx, nextDpr);
-    if (!backing) {
-      clear();
-      transform = null;
-      return;
-    }
-    transform = { ...nextTransform };
-    dpr = backing.dpr;
-    canvas.width = backing.width;
-    canvas.height = backing.height;
-    canvas.style.width = `${nextTransform.displayWidthPx}px`;
-    canvas.style.height = `${nextTransform.displayHeightPx}px`;
-    erase();
+    const backing = getCanvasBackingSize(next.displayWidthPx, next.displayHeightPx, nextDpr);
+    if (!backing) { clear(); transform = null; return; }
+    if (transform && (next.sourceWidthPx !== transform.sourceWidthPx || next.sourceHeightPx !== transform.sourceHeightPx)) clear();
+    transform = { ...next }; dpr = backing.dpr; canvas.width = backing.width; canvas.height = backing.height;
+    canvas.style.width = `${next.displayWidthPx}px`; canvas.style.height = `${next.displayHeightPx}px`; erase();
   }
-
-  function onVisibilityChange(): void {
-    if (ownerDocument.hidden) clear();
-  }
-  ownerDocument.addEventListener('visibilitychange', onVisibilityChange);
-
-  function dispose(): void {
-    if (disposed) return;
-    clear();
-    disposed = true;
-    transform = null;
-    ownerDocument.removeEventListener('visibilitychange', onVisibilityChange);
-  }
-
-  return { start, resize, clear, dispose };
+  const hidden = () => { if (canvas.ownerDocument.hidden) clear(); };
+  canvas.ownerDocument.addEventListener('visibilitychange', hidden);
+  return { startLive, updateLayout, release, preview, resize, clear, dispose() { if (disposed) return; clear(); disposed = true; transform = null; canvas.ownerDocument.removeEventListener('visibilitychange', hidden); } };
 }

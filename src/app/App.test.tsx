@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/App';
 
 vi.mock('@/features/afterglow-effect', () => ({
-  AFTERGLOW_DURATION_MS: 1400,
-  createAfterglowRenderer: () => ({ start: vi.fn(), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
+  AFTERGLOW_RELEASE_MS: 220,
+  createAfterglowRenderer: () => ({ startLive: vi.fn(), updateLayout: vi.fn(), release: vi.fn(), preview: vi.fn(), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
 }));
 
 describe('application foundation', () => {
@@ -38,7 +38,7 @@ describe('application foundation', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Preview effect' }));
-    expect(screen.getByText('Preview plays the artwork without checking your pose.')).toBeVisible();
+    expect(screen.getByText('Preview shows the artwork for a few seconds without checking your pose.')).toBeVisible();
     expect(screen.queryByText('Afterglow released.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Effects' }));
     expect(screen.getByRole('button', { name: 'Preview effect' })).toBeDisabled();

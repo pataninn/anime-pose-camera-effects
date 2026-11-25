@@ -1,24 +1,43 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createAfterglowRenderer, type AfterglowRenderer } from '@/features/afterglow-effect';
-import type { PoseTriggerEvent } from '@/features/pose-trigger';
+import type { PoseTriggerEvent, TriggerPhase } from '@/features/pose-trigger';
+import type { AuraLayout, LiveAuraLayout } from '@/shared/lib/aura-layout';
 import { createDisplayTransform } from '@/shared/lib/display-transform';
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, videoRef: RefObject<HTMLVideoElement | null>, event: PoseTriggerEvent | null, sessionId: number | null, enabled: boolean) {
-  const renderer = useRef<AfterglowRenderer | null>(null);
-  const consumedEvent = useRef<PoseTriggerEvent | null>(null);
-  const resizeRenderer = useRef<() => void>(() => undefined);
-  const [available, setAvailable] = useState(true);
-  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.(MOTION_QUERY).matches ?? false);
-
+export const DEMO_AURA_LAYOUT: AuraLayout = {
+  leftFoot: { x: 0.3, y: 0.79 }, rightFoot: { x: 0.7, y: 0.79 }, groundCenter: { x: 0.5, y: 0.79 },
+  leftShoulder: { x: 0.4, y: 0.28 }, rightShoulder: { x: 0.6, y: 0.28 }, hipCenter: { x: 0.5, y: 0.58 },
+};
+export function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => window.matchMedia?.(MOTION_QUERY).matches ?? false);
   useEffect(() => {
     const preference = window.matchMedia?.(MOTION_QUERY);
     if (!preference) return;
-    const update = () => setReducedMotion(preference.matches);
-    preference.addEventListener('change', update);
-    return () => preference.removeEventListener('change', update);
+    const change = () => setReduced(preference.matches);
+    preference.addEventListener('change', change);
+    return () => preference.removeEventListener('change', change);
   }, []);
+  return reduced;
+}
+interface Options {
+  readonly event: PoseTriggerEvent | null;
+  readonly phase: TriggerPhase;
+  readonly sessionId: number | null;
+  readonly enabled: boolean;
+  readonly reducedMotion: boolean;
+  readonly layoutRef: RefObject<LiveAuraLayout | null>;
+  readonly onInterrupt: () => void;
+}
+export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, videoRef: RefObject<HTMLVideoElement | null>, options: Options) {
+  const renderer = useRef<AfterglowRenderer | null>(null);
+  const consumedEvent = useRef<PoseTriggerEvent | null>(null);
+  const resizeRenderer = useRef<() => void>(() => undefined);
+  const mode = useRef<'live' | 'preview' | 'releasing' | null>(null);
+  const current = useRef(options);
+  current.current = options;
+  const previousSettings = useRef({ enabled: options.enabled, reducedMotion: options.reducedMotion });
+  const [available, setAvailable] = useState(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -28,13 +47,22 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     renderer.current = effect;
     setAvailable(effect !== null);
     if (!effect) return;
+    let previousWidth = video?.videoWidth ?? 0;
+    let previousHeight = video?.videoHeight ?? 0;
+    let disposed = false;
     const resize = () => {
+      if (disposed) return;
       const stage = canvas.parentElement;
       if (!stage) return;
+      const width = video?.videoWidth || 16;
+      const height = video?.videoHeight || 9;
+      if (previousWidth > 0 && previousHeight > 0 && (width !== previousWidth || height !== previousHeight)) {
+        mode.current = null; effect.clear(); current.current.onInterrupt();
+      }
+      previousWidth = width; previousHeight = height;
       const transform = createDisplayTransform({
-        sourceWidthPx: video?.videoWidth || 16, sourceHeightPx: video?.videoHeight || 9,
-        displayWidthPx: stage.clientWidth, displayHeightPx: stage.clientHeight,
-        fit: 'contain', mirrored: true,
+        sourceWidthPx: width, sourceHeightPx: height,
+        displayWidthPx: stage.clientWidth, displayHeightPx: stage.clientHeight, fit: 'contain', mirrored: true,
       });
       if (transform) effect.resize(transform, window.devicePixelRatio || 1);
     };
@@ -45,33 +73,73 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     window.addEventListener('resize', resize);
     resize();
     return () => {
-      observer?.disconnect();
-      video?.removeEventListener('resize', resize);
-      window.removeEventListener('resize', resize);
-      effect.dispose();
-      if (renderer.current === effect) renderer.current = null;
+      disposed = true;
+      observer?.disconnect(); video?.removeEventListener('resize', resize); window.removeEventListener('resize', resize);
+      effect.dispose(); if (renderer.current === effect) renderer.current = null; mode.current = null;
       resizeRenderer.current = () => undefined;
     };
   }, [canvasRef, videoRef]);
 
-  useEffect(() => { renderer.current?.clear(); }, [enabled, sessionId, reducedMotion]);
+  useEffect(() => {
+    renderer.current?.clear(); mode.current = null;
+    const changed = previousSettings.current.enabled !== options.enabled || previousSettings.current.reducedMotion !== options.reducedMotion;
+    previousSettings.current = { enabled: options.enabled, reducedMotion: options.reducedMotion };
+    if (changed) options.onInterrupt();
+  }, [options.enabled, options.sessionId, options.reducedMotion, options.onInterrupt]);
 
   useEffect(() => {
+    const event = options.event;
     if (!event || event === consumedEvent.current) return;
     consumedEvent.current = event;
-    if (!enabled || event.sessionId !== sessionId || performance.now() - event.timestampMs > 250) return;
+    const packet = options.layoutRef.current;
+    const now = performance.now();
+    if (!options.enabled || options.phase !== 'playing' || !packet || packet.sessionId !== options.sessionId
+      || event.sessionId !== options.sessionId || packet.frameId < event.frameId
+      || now < packet.timestampMs || now - packet.timestampMs > 200 || now - event.timestampMs > 250) return;
     resizeRenderer.current();
-    renderer.current?.start({ anchor: event.anchor, startedAtMs: event.timestampMs, reducedMotion });
-  }, [event, enabled, sessionId, reducedMotion]);
+    if (renderer.current?.startLive(packet, { startedAtMs: event.timestampMs, reducedMotion: options.reducedMotion })) mode.current = 'live';
+  }, [options.event, options.enabled, options.sessionId, options.phase, options.reducedMotion, options.layoutRef]);
+
+  useEffect(() => {
+    if (options.sessionId === null) return;
+    let handle = 0;
+    let disposed = false;
+    const tick = () => {
+      if (disposed || document.hidden) return;
+      const latest = current.current;
+      if (mode.current === 'live') {
+        const packet = latest.layoutRef.current;
+        const now = performance.now();
+        if (latest.phase !== 'playing' || !latest.enabled || !packet || packet.sessionId !== latest.sessionId
+          || packet.timestampMs > now || now - packet.timestampMs > 200) {
+          renderer.current?.release(); mode.current = 'releasing';
+        } else renderer.current?.updateLayout(packet);
+      }
+      handle = requestAnimationFrame(tick);
+    };
+    const visibility = () => {
+      cancelAnimationFrame(handle);
+      if (!disposed && !document.hidden) handle = requestAnimationFrame(tick);
+    };
+    document.addEventListener('visibilitychange', visibility);
+    visibility();
+    return () => { disposed = true; cancelAnimationFrame(handle); document.removeEventListener('visibilitychange', visibility); };
+  }, [options.sessionId]);
+
+  useEffect(() => {
+    const visibility = () => { if (document.hidden) { renderer.current?.clear(); mode.current = null; } };
+    document.addEventListener('visibilitychange', visibility);
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, []);
 
   return {
     available,
-    reducedMotion,
     preview: () => {
-      if (!enabled) return;
+      if (!current.current.enabled) return;
+      current.current.onInterrupt();
       resizeRenderer.current();
-      renderer.current?.start({ anchor: { x: 0.5, y: 0.48 }, reducedMotion });
+      if (renderer.current?.preview(DEMO_AURA_LAYOUT, { reducedMotion: current.current.reducedMotion })) mode.current = 'preview';
     },
-    clear: () => renderer.current?.clear(),
+    clear: () => { mode.current = null; renderer.current?.clear(); },
   };
 }

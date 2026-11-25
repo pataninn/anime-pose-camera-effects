@@ -6,8 +6,8 @@ import { CameraStage } from './CameraStage';
 const trackingDouble = vi.hoisted(() => ({ state: { phase: 'idle' }, hasBody: false, frameRef: { current: null }, retry: vi.fn() }));
 vi.mock('@/features/pose-tracking', () => ({ usePoseTracking: () => trackingDouble }));
 vi.mock('@/features/afterglow-effect', () => ({
-  AFTERGLOW_DURATION_MS: 1400,
-  createAfterglowRenderer: () => ({ start: vi.fn(), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
+  AFTERGLOW_RELEASE_MS: 220,
+  createAfterglowRenderer: () => ({ startLive: vi.fn(), updateLayout: vi.fn(), release: vi.fn(), preview: vi.fn(), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
 }));
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');

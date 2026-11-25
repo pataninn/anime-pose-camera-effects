@@ -8,12 +8,12 @@ export function PoseGuide() {
         <path d="M28 146h184" className="stance-baseline" />
       </svg>
       <ol className="guide-steps">
-        <li><span className="step-number">01</span><div><h3>Step back</h3><p>Keep your shoulders, hips, and knees in view.</p></div></li>
+        <li><span className="step-number">01</span><div><h3>Step back</h3><p>Keep your shoulders, hips, knees, and both feet in view.</p></div></li>
         <li><span className="step-number">02</span><div><h3>Find the squat</h3><p>Feet apart. A comfortable half-squat is enough.</p></div></li>
         <li><span className="step-number">03</span><div><h3>Reach forward</h3><p>Reach either arm toward the camera. A relaxed bend is fine. Hold for 0.5 seconds.</p></div></li>
       </ol>
       <p className="guide-note">We check your arm position, not your fingers.</p>
-      <div className="reset-note"><span className="reset-line" aria-hidden="true" /><p>After the burst, stand up or lower your arm before trying again.</p></div>
+      <div className="reset-note"><span className="reset-line" aria-hidden="true" /><p>Hold your stance to sustain the aura. Stand up or lower your arm to release it, then reset for your next afterglow.</p></div>
     </aside>
   );
 }

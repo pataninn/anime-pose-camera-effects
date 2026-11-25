@@ -1,6 +1,6 @@
 # Blue Silver Afterglow
 
-A browser-only React + TypeScript + Vite camera effect. MediaPipe tracks one person's body locally; holding the reference squat-and-forward-arm pose releases a procedural blue/silver Canvas animation.
+A browser-only React + TypeScript + Vite camera effect. MediaPipe tracks one person's body locally; holding the reference squat-and-forward-arm pose sustains a procedural blue/silver Canvas aura and a glyph beneath the observed feet.
 
 ## Run
 
@@ -33,6 +33,7 @@ pnpm preview
 | `src/features/afterglow-effect/` | Bounded procedural Canvas animation |
 | `src/entities/pose/` | Landmark types and body geometry |
 | `src/shared/lib/display-transform/` | Source-to-stage crop, mirror and DPR mapping |
+| `src/shared/lib/aura-layout/` | Normalized effect layout and shared display projection |
 | `public/` | Versioned model and matching WASM runtime assets |
 
 The stage coordinates features through their public exports; sibling features do not import each other. Imports use `@/` for `src/`. Tests are colocated Vitest/React Testing Library tests with synthetic fixtures and mocked browser boundaries. Vite produces the static `dist/` build.
@@ -62,14 +63,16 @@ Adjust `DEFAULT_POSE_MATCH_CONFIG` in `src/features/pose-trigger/model/match-con
 - `maximumThighSlope` (0.8): absolute vertical hip-to-knee distance divided by 2D thigh length. This is not a knee angle; raise it to allow a shallower squat.
 - `maximumKneeDropToTorsoRatio` (0.65): how far each knee may sit below its hip, relative to shoulder-to-hip height. Raise it to relax depth further; this guard keeps wide standing from passing on diagonal thigh slope alone.
 
-These are adjustable half-squat starting values, not calibrated recognition accuracy. Raising squat limits too far can also admit ordinary standing. No sliders, ankle requirement or additional hand/depth model are involved.
+These are adjustable half-squat starting values, not calibrated recognition accuracy. Raising squat limits too far can also admit ordinary standing. The matcher has no ankle requirement or additional hand/depth model; the grounded artwork has a separate visible-feet framing gate described below.
 
-Hold the valid pose for 500 ms. A new fresh observation is required to finish the hold; a frozen/cached frame cannot trigger it. After activation, a 2000 ms cooldown and a confident pose release are both required before rearming. Tracking loss, excessive observation gaps and hidden tabs interrupt pending holds. Session changes reset the controller. React receives throttled progress and meaningful state messages; landmark buffers stay outside React state.
+Hold the valid pose with both feet visible for 500 ms. A new fresh observation is required to finish the hold; a frozen/cached frame cannot trigger it. The aura stays active while the pose and framing remain valid. Rearming requires a confident pose release and 2000 ms since activation, followed by a new 500 ms hold. A long held aura has already elapsed that cooldown. Missing feet, stale data, effect toggling and hidden tabs do not count as release or allow the same held stance to replay. Session changes reset the controller. React receives throttled progress and meaningful state messages; landmark buffers stay outside React state.
 
 ## Effects
 
-The 1400 ms front-only animation uses rings, a compass motif and a fixed spark population. It is original procedural artwork; no Akaza footage or character replacement is used. The effect snapshots the detected pose's anchor and uses the same mirrored/contained source transform as tracking. No segmentation/masking is included.
+The transparent front overlay adapts the supplied glyph-and-rising-mist visual reference into procedural Canvas: a six-arm branched snowflake, nested hexagons and dotted rings beneath the feet, a soft blue upper-body glow, staggered mist and 64 recycled rising particles. No Akaza footage, character replacement, exported reference runtime or opaque background is included. No segmentation/masking is included.
 
-Effects can be disabled without stopping recognition. Preview effect plays only the artwork and never reports pose-detection success. The browser's reduced-motion preference switches to a calm glow/compass fade. Stop, hidden tabs, changed sessions and unmount clear drawing work and release owned resources.
+`src/entities/pose/lib/aura-layout.ts` derives each sole from a reliable in-bounds ankle plus a same-side heel or foot-index point, using visibility/presence 0.55 as an initial tolerance. Both feet, knees, shoulders and hips must provide finite, anatomically plausible 2D geometry; missing feet show a step-back hint. There is no guessed floor or shoulder-offset fallback. The circle center follows the observed soles through the same mirrored/contained transform as tracking, with bounded 75 ms smoothing. Decorative edges may clip naturally without moving the center or preventing activation. This is a stylized 2D projection, not a calibrated floor measurement.
+
+Live layouts expire after 200 ms without fresh data; observation gaps above 250 ms end sustain. Pose release or tracking loss freezes the last valid layout and fades it within 220 ms without replenishing particles. Stop, hidden tabs, Effects off, changed sessions and unmount clear immediately. Effects can be disabled without stopping recognition. Preview effect is a separate three-second artwork demo and never reports pose-detection success. Reduced motion uses a steady ring and upper glow without moving particles or wisps; changing that preference clears the previous activation and preserves its release lock.
 
 The core data flow is: webcam -> MediaPipe landmarks -> pure matcher -> timed trigger -> Canvas renderer. Webcam frames and landmarks remain transient on-device. There is no recording, backend, database, analytics or paid inference API.

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { PoseFrame } from '@/entities/pose';
 import { matchAkazaPose, type PoseMatchResult } from './match-akaza-pose';
 import { DEFAULT_TRIGGER_CONFIG, initialTriggerState, suspendTrigger, updateTimedTrigger, type PoseTriggerEvent, type TriggerConfig, type TriggerPhase } from './timed-trigger';
 
 interface TriggerFeedback { readonly phase: TriggerPhase; readonly progress: number; readonly message: string }
-const SEARCH_MESSAGE = 'Step back so your shoulders, hips, and knees are visible.';
+const SEARCH_MESSAGE = 'Step back until both feet are fully visible.';
+export interface PoseFraming { readonly eligible: boolean; readonly reason: string }
 
-export function usePoseTrigger(frameRef: RefObject<PoseFrame | null>, sessionId: number | null, config: TriggerConfig = DEFAULT_TRIGGER_CONFIG) {
+export function usePoseTrigger(frameRef: RefObject<PoseFrame | null>, sessionId: number | null, config: TriggerConfig = DEFAULT_TRIGGER_CONFIG, resolveFraming?: (frame: PoseFrame | null) => PoseFraming) {
   const [feedback, setFeedback] = useState<TriggerFeedback>({ phase: 'searching', progress: 0, message: SEARCH_MESSAGE });
   const [event, setEvent] = useState<PoseTriggerEvent | null>(null);
   const stateRef = useRef(initialTriggerState());
@@ -31,14 +32,16 @@ export function usePoseTrigger(frameRef: RefObject<PoseFrame | null>, sessionId:
       if (disposed || document.hidden || sessionId === null) return;
       const nowMs = performance.now();
       const frame = frameRef.current;
+      const fresh = frame && frame.sessionId === sessionId && nowMs >= frame.timestampMs && nowMs - frame.timestampMs <= config.maxFrameAgeMs;
+      const framing = resolveFraming?.(fresh ? frame : null) ?? { eligible: true, reason: '' };
       if (frame !== cachedFrame) { cachedFrame = frame; match = frame ? matchAkazaPose(frame) : null; }
-      const result = updateTimedTrigger(stateRef.current, { frame, match, nowMs, sessionId }, config);
+      const result = updateTimedTrigger(stateRef.current, { frame, match, nowMs, sessionId, eligible: framing.eligible }, config);
       stateRef.current = result.state;
       if (result.event) setEvent(result.event);
       const phase = result.state.phase;
-      const message = phase === 'holding' ? 'Hold that pose...'
-        : phase === 'playing' ? 'Afterglow released.'
-        : phase === 'cooldown' ? 'Reset your stance. Ready again in a moment.'
+      const message = !framing.eligible ? framing.reason : phase === 'holding' ? 'Hold that pose...'
+        : phase === 'playing' ? 'Afterglow active. Keep your stance to sustain it.'
+        : phase === 'releasing' || phase === 'cooldown' ? 'Stance released. Reset for your next afterglow.'
         : phase === 'waiting-for-release' ? 'Stand up or lower your arm to reset.'
         : !frame || nowMs - frame.timestampMs > config.maxFrameAgeMs ? SEARCH_MESSAGE
         : match?.tracking === 'unusable' ? match.reason : match?.unmetConditions[0] ?? 'Find your stance.';
@@ -54,7 +57,8 @@ export function usePoseTrigger(frameRef: RefObject<PoseFrame | null>, sessionId:
       handle = null;
       cachedFrame = null;
       match = null;
-      stateRef.current = suspendTrigger(stateRef.current);
+      stateRef.current = suspendTrigger(stateRef.current, performance.now());
+      resolveFraming?.(null);
       setFeedback({ phase: stateRef.current.phase, progress: 0, message: 'Back in view? Find your stance again.' });
       schedule();
     }
@@ -66,7 +70,11 @@ export function usePoseTrigger(frameRef: RefObject<PoseFrame | null>, sessionId:
       document.removeEventListener('visibilitychange', visibilityChanged);
       stateRef.current = initialTriggerState();
     };
-  }, [frameRef, sessionId, config]);
+  }, [frameRef, sessionId, config, resolveFraming]);
 
-  return { ...feedback, event };
+  const interrupt = useCallback(() => {
+    stateRef.current = suspendTrigger(stateRef.current, performance.now());
+    setFeedback({ phase: stateRef.current.phase, progress: 0, message: 'Stand up or lower your arm to reset.' });
+  }, []);
+  return { ...feedback, event, interrupt };
 }

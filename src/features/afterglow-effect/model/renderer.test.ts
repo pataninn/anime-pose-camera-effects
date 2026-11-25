@@ -1,145 +1,130 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDisplayTransform } from '@/shared/lib/display-transform';
+import { deriveAuraLayout } from '@/entities/pose';
+import { createGroundedPoseFixture } from '@/entities/pose/lib/aura-fixtures.test-utils';
 import { createAfterglowRenderer } from './renderer';
 
+const draw = vi.hoisted(() => vi.fn());
+vi.mock('../lib/draw-afterglow', () => ({ drawAfterglow: draw, prepareAfterglow: vi.fn() }));
+function packet(time: number) {
+  const result = deriveAuraLayout(createGroundedPoseFixture(time));
+  if (!result.usable) throw new Error('Invalid test body');
+  return result.packet;
+}
 function setup(mirrored = false) {
   let now = 0;
   let nextHandle = 1;
   const callbacks = new Map<number, FrameRequestCallback>();
-  const context = {
-    setTransform: vi.fn(), clearRect: vi.fn(), save: vi.fn(), restore: vi.fn(),
-    beginPath: vi.fn(), ellipse: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
-  };
+  const context = { setTransform: vi.fn(), clearRect: vi.fn(), save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn() };
   const canvas = document.createElement('canvas');
   vi.spyOn(canvas, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const cancelFrame = vi.fn((handle: number) => { callbacks.delete(handle); });
-  const renderer = createAfterglowRenderer(canvas, {
-    now: () => now,
-    requestFrame: (callback) => { const handle = nextHandle++; callbacks.set(handle, callback); return handle; },
-    cancelFrame,
-  })!;
-  const transform = createDisplayTransform({
-    sourceWidthPx: 1280, sourceHeightPx: 720,
-    displayWidthPx: 640, displayHeightPx: 360,
-    fit: 'contain', mirrored,
-  })!;
+  const renderer = createAfterglowRenderer(canvas, { now: () => now, requestFrame: (callback) => { callbacks.set(nextHandle, callback); return nextHandle++; }, cancelFrame })!;
+  const transform = createDisplayTransform({ sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 360, fit: 'contain', mirrored })!;
   renderer.resize(transform, 3);
-  const tick = (timeMs: number) => {
-    now = timeMs;
-    const pending = [...callbacks.values()];
-    callbacks.clear();
-    for (const callback of pending) callback(timeMs);
+  const tick = (time: number, refresh = true) => {
+    now = time;
+    if (refresh) renderer.updateLayout(packet(time));
+    const pending = [...callbacks.values()]; callbacks.clear();
+    for (const callback of pending) callback(time - 1);
   };
   return { renderer, context, canvas, transform, callbacks, cancelFrame, tick };
 }
-
 afterEach(() => vi.restoreAllMocks());
-
-describe('afterglow renderer ownership', () => {
-  it('returns no renderer if Canvas 2D is unavailable', () => {
+describe('sustained aura renderer', () => {
+  it('handles unavailable context and caps DPR', () => {
     const canvas = document.createElement('canvas');
     vi.spyOn(canvas, 'getContext').mockReturnValue(null);
     expect(createAfterglowRenderer(canvas)).toBeNull();
+    const h = setup();
+    expect([h.canvas.width, h.canvas.height]).toEqual([1280, 720]);
+    h.renderer.resize(h.transform, 1);
+    expect([h.canvas.width, h.canvas.height]).toEqual([640, 360]);
+    h.renderer.dispose();
   });
-
-  it('caps DPR and resets its backing transform instead of compounding scale', () => {
-    const { renderer, canvas, context, transform } = setup();
-    expect([canvas.width, canvas.height]).toEqual([1280, 720]);
-    renderer.resize(transform, 1);
-    expect([canvas.width, canvas.height]).toEqual([640, 360]);
-    expect(context.setTransform).toHaveBeenLastCalledWith(1, 0, 0, 1, 0, 0);
-    renderer.dispose();
+  it('draws the circle at mapped feet, aura at torso, and sustains at five seconds', () => {
+    const h = setup(true);
+    expect(h.renderer.startLive(packet(0))).toBe(true);
+    for (let time = 100; time <= 5000; time += 100) h.tick(time);
+    const [ , layout, sample] = draw.mock.calls.at(-1)!;
+    expect(layout.ground.x).toBeCloseTo((1 - 0.53) * 640);
+    expect(layout.ground.y).toBeCloseTo(0.78 * 360);
+    expect(layout.torso.y).toBeLessThan(layout.ground.y - 100);
+    expect(sample.opacity).toBeGreaterThan(0.85);
+    expect(sample.elapsedMs).toBe(5000);
+    expect(h.callbacks.size).toBe(1);
+    h.renderer.dispose();
   });
-
-  it('maps and snapshots a mirrored source anchor once', () => {
-    const { renderer, context, tick } = setup(true);
-    const anchor = { x: 0.25, y: 0.5 };
-    renderer.start({ anchor });
-    anchor.x = 0.9;
-    tick(150);
-    const lastEllipse = context.ellipse.mock.calls.at(-1)!;
-    expect(lastEllipse[0]).toBe(480);
-    expect(lastEllipse[1]).toBeGreaterThan(180);
-    renderer.dispose();
+  it('updates a live layout without restarting the intro and permits decorative edge clipping', () => {
+    const h = setup();
+    h.renderer.startLive(packet(0));
+    h.tick(100);
+    h.tick(150, false);
+    const moved = packet(150);
+    const layout = { ...moved.layout, groundCenter: { x: 0.6, y: 0.97 }, leftFoot: { x: 0.35, y: 0.97 }, rightFoot: { x: 0.85, y: 0.97 } };
+    h.renderer.updateLayout({ ...moved, layout });
+    h.tick(200, false);
+    const projected = draw.mock.calls.at(-1)![1];
+    expect(projected.ground.y).toBeGreaterThan(0.78 * 360);
+    expect(draw.mock.calls.at(-1)![2].elapsedMs).toBe(200);
+    expect(h.context.clip).toHaveBeenCalled();
+    h.renderer.dispose();
   });
-
-  it('has one pending frame and cancels superseded starts', () => {
-    const { renderer, callbacks, cancelFrame } = setup();
-    renderer.start({ anchor: { x: 0.5, y: 0.5 } });
-    const oldCallback = [...callbacks.values()][0];
-    renderer.start({ anchor: { x: 0.4, y: 0.6 } });
-    expect(callbacks.size).toBe(1);
-    expect(cancelFrame).toHaveBeenCalledTimes(1);
-    oldCallback(16);
-    expect(callbacks.size).toBe(1);
-    renderer.dispose();
+  it('stale layout starts a bounded fade and repeated old packets cannot renew it', () => {
+    const h = setup();
+    h.renderer.startLive(packet(0));
+    h.tick(150, false);
+    h.renderer.updateLayout({ ...packet(0), timestampMs: 150 });
+    h.tick(250, false);
+    const calls = draw.mock.calls.length;
+    h.tick(480, false);
+    expect(draw.mock.calls.length).toBe(calls);
+    expect(h.callbacks.size).toBe(0);
+    h.renderer.dispose();
   });
-
-  it('stops after elapsed lifetime and does not keep scheduling empty frames', () => {
-    const { renderer, callbacks, tick } = setup();
-    renderer.start({ anchor: { x: 0.5, y: 0.5 } });
-    for (const time of [300, 600, 900, 1200, 1400]) tick(time);
-    expect(callbacks.size).toBe(0);
-    renderer.dispose();
+  it('release freezes its valid geometry/particle time and cannot revive through updates', () => {
+    const h = setup();
+    h.renderer.startLive(packet(0));
+    h.tick(100);
+    h.renderer.release();
+    h.tick(200);
+    expect(draw.mock.calls.at(-1)![2].elapsedMs).toBe(100);
+    h.tick(330);
+    expect(h.callbacks.size).toBe(0);
+    h.renderer.dispose();
   });
-
-  it('clears instead of jumping through a long suspended-tab frame gap', () => {
-    const { renderer, callbacks, context, tick } = setup();
-    renderer.start({ anchor: { x: 0.5, y: 0.5 } });
-    tick(50);
-    context.stroke.mockClear();
-    tick(700);
-    expect(callbacks.size).toBe(0);
-    expect(context.stroke).not.toHaveBeenCalled();
-    renderer.dispose();
+  it('keeps manual preview finite and independent of tracking freshness', () => {
+    const h = setup();
+    expect(h.renderer.preview(packet(0).layout, { reducedMotion: true })).toBe(true);
+    for (let time = 100; time <= 3300; time += 100) h.tick(time, false);
+    expect(h.callbacks.size).toBe(0);
+    expect(draw.mock.calls.some((call) => call[2].elapsedMs > 2000 && call[2].reducedMotion)).toBe(true);
+    h.renderer.dispose();
   });
-
-  it('keeps one monotonic render clock when a RAF timestamp predates the start', () => {
-    const { renderer, callbacks } = setup();
-    renderer.start({ anchor: { x: 0.5, y: 0.5 } });
-    const callback = [...callbacks.values()][0];
-    callbacks.clear();
-    callback(-1);
-    expect(callbacks.size).toBe(1);
-    renderer.dispose();
+  it('clears wrong-session/source work and ignores stale callbacks after disposal', () => {
+    const h = setup();
+    h.renderer.startLive(packet(0));
+    const callback = [...h.callbacks.values()][0];
+    h.renderer.updateLayout({ ...packet(100), sessionId: 2 });
+    expect(h.callbacks.size).toBe(0);
+    h.renderer.dispose();
+    draw.mockClear();
+    callback(150);
+    expect(draw).not.toHaveBeenCalled();
+    expect(h.renderer.startLive(packet(0))).toBe(false);
   });
-
-  it('uses fewer drawing operations without moving sparks for reduced motion', () => {
-    const normal = setup();
-    normal.renderer.start({ anchor: { x: 0.5, y: 0.5 } });
-    normal.context.lineTo.mockClear();
-    normal.tick(200);
-    const normalStrokes = normal.context.lineTo.mock.calls.length;
-    normal.renderer.dispose();
-    const quiet = setup();
-    quiet.renderer.start({ anchor: { x: 0.5, y: 0.5 }, reducedMotion: true });
-    quiet.context.lineTo.mockClear();
-    quiet.tick(200);
-    expect(quiet.context.lineTo.mock.calls.length).toBeLessThan(normalStrokes);
-    quiet.renderer.dispose();
-  });
-
-  it('clear/dispose remove pending work and prevent disposed restart', () => {
-    const { renderer, callbacks, context } = setup();
-    renderer.start({ anchor: { x: 0.5, y: 0.5 } });
-    const stale = [...callbacks.values()][0];
-    renderer.clear();
-    expect(callbacks.size).toBe(0);
-    renderer.dispose();
-    renderer.dispose();
-    context.stroke.mockClear();
-    stale(200);
-    expect(context.stroke).not.toHaveBeenCalled();
-    expect(renderer.start({ anchor: { x: 0.5, y: 0.5 } })).toBe(false);
-  });
-
-  it('rejects malformed anchors and invalid viewport dimensions', () => {
-    const { renderer, transform, callbacks } = setup();
-    expect(renderer.start({ anchor: { x: Number.NaN, y: 0.5 } })).toBe(false);
-    expect(renderer.start({ anchor: { x: 1.1, y: 0.5 } })).toBe(false);
-    renderer.resize({ ...transform, displayWidthPx: 0 });
-    expect(renderer.start({ anchor: { x: 0.5, y: 0.5 } })).toBe(false);
-    expect(callbacks.size).toBe(0);
-    renderer.dispose();
+  it('clears hidden tabs and long callback gaps without indefinite glow', () => {
+    const h = setup();
+    h.renderer.startLive(packet(0));
+    h.tick(50);
+    h.tick(700, false);
+    expect(h.callbacks.size).toBe(0);
+    h.renderer.startLive(packet(700));
+    const descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(h.callbacks.size).toBe(0);
+    if (descriptor) Object.defineProperty(document, 'hidden', descriptor); else Reflect.deleteProperty(document, 'hidden');
+    h.renderer.dispose();
   });
 });
