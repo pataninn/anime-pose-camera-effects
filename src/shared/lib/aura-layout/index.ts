@@ -11,6 +11,7 @@ export interface AuraLayout {
 }
 
 export interface LiveAuraLayout {
+  readonly generation?: number;
   readonly sessionId: number;
   readonly frameId: number;
   readonly timestampMs: number;

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createAfterglowRenderer, type AfterglowRenderer } from '@/features/afterglow-effect';
 import type { PoseTriggerEvent, TriggerPhase } from '@/features/pose-trigger';
+import type { TrackedMaskedFrame } from '@/features/pose-tracking';
+import { deriveAuraLayout } from '@/entities/pose';
 import type { AuraLayout, LiveAuraLayout } from '@/shared/lib/aura-layout';
 import { createDisplayTransform } from '@/shared/lib/display-transform';
 
@@ -29,6 +31,7 @@ interface Options {
   readonly reducedMotion: boolean;
   readonly layoutRef: RefObject<LiveAuraLayout | null>;
   readonly onInterrupt: () => void;
+  readonly maskedFrameRef?: RefObject<TrackedMaskedFrame | null>;
 }
 export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, videoRef: RefObject<HTMLVideoElement | null>, options: Options) {
   const renderer = useRef<AfterglowRenderer | null>(null);
@@ -105,9 +108,15 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     if (options.sessionId === null) return;
     let handle = 0;
     let disposed = false;
+    let paired: TrackedMaskedFrame | null = null;
+    let pairedLayout: ReturnType<typeof deriveAuraLayout> | null = null;
     const tick = () => {
       if (disposed || document.hidden) return;
       const latest = current.current;
+      const nextPair = latest.maskedFrameRef?.current ?? null;
+      if (nextPair !== paired) { paired = nextPair; pairedLayout = nextPair ? deriveAuraLayout(nextPair.frame) : null; }
+      renderer.current?.setMaskedFrame?.(latest.enabled && (mode.current === 'live' || mode.current === 'releasing') && paired && pairedLayout?.usable
+        ? { image: paired.image, layout: pairedLayout.packet } : null);
       if (mode.current === 'live') {
         const packet = latest.layoutRef.current;
         const now = performance.now();

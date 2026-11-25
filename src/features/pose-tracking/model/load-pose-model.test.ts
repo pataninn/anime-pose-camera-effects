@@ -10,6 +10,30 @@ vi.mock('@mediapipe/tasks-vision', () => ({
 beforeEach(() => { sdk.resolve.mockResolvedValue({}); });
 
 describe('pinned pose loader', () => {
+  it('copies masks before callback storage is reclaimed, cleans once, and preserves pose on conversion failure', async () => {
+    const values = new Float32Array([0, .5, 1, 1]); const close = vi.fn(() => values.fill(0));
+    const mask = { width: 2, height: 2, getAsFloat32Array: vi.fn(() => values) };
+    const native = { close: vi.fn(), setOptions: vi.fn(), detectForVideo: vi.fn((_image, _time, callback) => callback({ landmarks: [[{ x:.5,y:.5,z:0,visibility:1 }]], worldLandmarks: [], segmentationMasks: [mask], close })) };
+    sdk.create.mockResolvedValue(native);
+    const model = await loadPoseModel(new AbortController().signal, true);
+    expect(sdk.create).toHaveBeenLastCalledWith({}, expect.objectContaining({ outputSegmentationMasks:true, baseOptions:expect.objectContaining({delegate:'CPU'}) }));
+    const result = model.detect(document.createElement('canvas'), 100, true);
+    expect([...result.mask!.alpha]).toEqual([0,128,255,255]); expect(values[2]).toBe(0); expect(close).toHaveBeenCalledOnce();
+    mask.getAsFloat32Array.mockImplementation(() => { throw Error('Readback failed'); });
+    const failed = model.detect(document.createElement('canvas'), 200, true);
+    expect(failed.landmarks).toHaveLength(1); expect(failed.mask).toBeUndefined(); expect(close).toHaveBeenCalledTimes(2);
+    model.close();
+  });
+  it('rejects absent foreground and malformed mask grids without failing usable pose output', async () => {
+    const mask = { width:2,height:2,getAsFloat32Array:vi.fn(() => new Float32Array([0,0,0,0])) };
+    const close = vi.fn();
+    sdk.create.mockResolvedValue({close:vi.fn(),detectForVideo:(_image: unknown,_time: number,callback: (result: unknown)=>void)=>callback({landmarks:[],worldLandmarks:[],segmentationMasks:[mask],close})});
+    const model = await loadPoseModel(new AbortController().signal,true);
+    expect(model.detect(document.createElement('canvas'),0,true).mask).toBeUndefined();
+    mask.getAsFloat32Array.mockReturnValue(new Float32Array([NaN,1,1,1])); expect(model.detect(document.createElement('canvas'),1,true).mask).toBeUndefined();
+    mask.width=2048; expect(model.detect(document.createElement('canvas'),2,true).mask).toBeUndefined();
+    expect(close).toHaveBeenCalledTimes(3); model.close();
+  });
   it('falls back from GPU to CPU with segmentation disabled and copies callback data', async () => {
     const points = [{ x: 0.2, y: 0.4, z: -0.3, visibility: 0.9 }];
     const native = { close: vi.fn(), detectForVideo: vi.fn((_video, _time, callback) => callback({ landmarks: [points], worldLandmarks: [points] })) };

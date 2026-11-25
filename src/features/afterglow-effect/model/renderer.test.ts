@@ -3,8 +3,11 @@ import { createDisplayTransform } from '@/shared/lib/display-transform';
 import { deriveAuraLayout } from '@/entities/pose';
 import { createGroundedPoseFixture } from '@/entities/pose/lib/aura-fixtures.test-utils';
 import { createAfterglowRenderer } from './renderer';
+import type { OwnedMaskedFrame } from '@/shared/lib/masked-frame';
 
 const draw = vi.hoisted(() => vi.fn());
+const composite = vi.hoisted(() => ({ prepare:vi.fn(()=>true),base:vi.fn(),person:vi.fn(),clear:vi.fn(),dispose:vi.fn() }));
+vi.mock('@/shared/lib/masked-frame',async (importOriginal) => ({...await importOriginal<typeof import('@/shared/lib/masked-frame')>(),createPersonCompositor:()=>composite}));
 vi.mock('../lib/draw-afterglow', () => ({ drawAfterglow: draw, prepareAfterglow: vi.fn() }));
 function packet(time: number) {
   const result = deriveAuraLayout(createGroundedPoseFixture(time));
@@ -32,6 +35,19 @@ function setup(mirrored = false) {
 }
 afterEach(() => vi.restoreAllMocks());
 describe('sustained aura renderer', () => {
+  it('composes base/rear/person/front from exact same-frame metadata and falls back without restarting', () => {
+    const h=setup(); const layout={...packet(0),generation:1};
+    const image:OwnedMaskedFrame={sessionId:1,generation:1,frameId:layout.frameId,timestampMs:0,mediaTimeMs:0,sourceWidthPx:1280,sourceHeightPx:720,captureWidthPx:960,captureHeightPx:540,maskWidthPx:2,maskHeightPx:2,alpha:new Uint8ClampedArray([0,255,255,0]),image:document.createElement('canvas'),disposed:false,dispose:vi.fn()};
+    h.renderer.startLive(layout);draw.mockClear();h.renderer.setMaskedFrame!({image,layout});h.tick(100,false);
+    expect(draw.mock.calls.map(call=>call[3])).toEqual(['rear','front']);
+    expect(composite.base.mock.invocationCallOrder.at(-1)).toBeLessThan(draw.mock.invocationCallOrder[0]);
+    expect(draw.mock.invocationCallOrder[0]).toBeLessThan(composite.person.mock.invocationCallOrder.at(-1)!);
+    expect(composite.person.mock.invocationCallOrder.at(-1)).toBeLessThan(draw.mock.invocationCallOrder[1]);
+    h.renderer.setMaskedFrame!({image:{...image,frameId:999},layout});draw.mockClear();h.tick(150,false);
+    expect(draw.mock.calls).toHaveLength(1);expect(draw.mock.calls[0][3]).toBeUndefined();expect(draw.mock.calls[0][2].elapsedMs).toBe(150);
+    h.renderer.setMaskedFrame!({image:{...image,generation:2},layout});draw.mockClear();h.tick(180,false);expect(draw.mock.calls[0][3]).toBeUndefined();
+    h.renderer.dispose();expect(image.dispose).not.toHaveBeenCalled();
+  });
   it('applies a lowered head bound immediately while following the same activation', () => {
     const h = setup(); h.renderer.startLive(packet(0)); h.tick(100, false);
     const next = packet(100);

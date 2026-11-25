@@ -24,6 +24,7 @@ export interface SourceSize {
 }
 
 export interface PoseFrame extends SourceSize {
+  readonly generation?: number;
   readonly sessionId: number;
   readonly frameId: number;
   readonly timestampMs: number;

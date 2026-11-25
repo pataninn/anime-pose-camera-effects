@@ -81,42 +81,46 @@ function glyph(context: CanvasRenderingContext2D): void {
   }
   context.beginPath(); context.arc(0, 0, 0.055, 0, Math.PI * 2); context.stroke();
 }
-/** Transparent foreground only; motifs adapt the supplied glyph/mist reference, not its opaque backdrop. */
-export function drawAfterglow(context: CanvasRenderingContext2D, layout: ProjectedAura, frame: AfterglowFrame): void {
+/** Shared animation sample for transparent overlay or paired rear/front artwork passes. */
+export function drawAfterglow(context: CanvasRenderingContext2D, layout: ProjectedAura, frame: AfterglowFrame, layer: 'all' | 'rear' | 'front' = 'all'): void {
   const { ground, auraWidth, auraHeight, headTop } = layout;
   const radius = layout.radius * frame.radiusFactor;
   context.save();
   context.globalCompositeOperation = 'source-over';
   context.beginPath(); context.rect(0, headTop, context.canvas.width, Math.max(0, context.canvas.height - headTop)); context.clip();
-  softEllipse(context, ground.x, ground.y, radius * 1.08, Math.min(radius * 0.32, ground.y - headTop), 'rgba(35,145,239,0.35)', frame.opacity * 0.85);
-  prepareAfterglow(context);
-  const texture = glyphTextures.get(context);
-  if (texture) {
-    context.globalAlpha = frame.opacity;
-    const scale = radius / 460;
-    context.drawImage(texture, ground.x - 512 * scale, ground.y - 192 * scale, 1024 * scale, 384 * scale);
-    context.globalAlpha = 1;
-  }
-  // Broad overlapping soft columns fill the entire floor footprint; every column
-  // fades to zero at the estimated crown and reaches the near floor edge.
-  const middleY = headTop + auraHeight * 0.5;
-  for (const column of [-0.7, 0, 0.7]) {
-    const width = Math.min(auraWidth * 0.55, auraWidth * (1 - Math.abs(column)));
-    softEllipse(context, ground.x + column * auraWidth, middleY, width, auraHeight * 0.5, 'rgba(39,126,232,0.28)', frame.opacity * 0.65);
-  }
-  softEllipse(context, ground.x, middleY + auraHeight * 0.06, auraWidth * 0.68, auraHeight * 0.44, 'rgba(63,184,255,0.22)', frame.opacity * 0.6);
-
-  if (!frame.reducedMotion) {
-    for (let index = 0; index < 8; index += 1) {
-      const seed = SPARK_SEEDS[index];
-      const particle = risingParticle(seed, frame.elapsedMs * 0.78);
-      const horizontal = Math.max(-0.9, Math.min(0.9, particle.horizontal));
-      const x = ground.x + horizontal * auraWidth;
-      const y = headTop + auraHeight * (0.94 - particle.progress * 0.88);
-      const puffHeight = Math.min(auraHeight * 0.22, y - headTop);
-      const puffWidth = Math.min(auraWidth * 0.26, auraWidth * (1 - Math.abs(horizontal)));
-      softEllipse(context, x, y, puffWidth, puffHeight, 'rgba(63,184,255,0.18)', frame.opacity * particle.opacity * 0.8);
+  if (layer !== 'front') {
+    softEllipse(context, ground.x, ground.y, radius * 1.08, Math.min(radius * 0.32, ground.y - headTop), 'rgba(35,145,239,0.35)', frame.opacity * 0.85);
+    prepareAfterglow(context);
+    const texture = glyphTextures.get(context);
+    if (texture) {
+      context.globalAlpha = frame.opacity;
+      const scale = radius / 460;
+      context.drawImage(texture, ground.x - 512 * scale, ground.y - 192 * scale, 1024 * scale, 384 * scale);
+      context.globalAlpha = 1;
     }
+    // Broad overlapping soft columns fill the entire floor footprint; every column
+    // fades to zero at the estimated crown and reaches the near floor edge.
+    const middleY = headTop + auraHeight * 0.5;
+    for (const column of [-0.7, 0, 0.7]) {
+      const width = Math.min(auraWidth * 0.55, auraWidth * (1 - Math.abs(column)));
+      softEllipse(context, ground.x + column * auraWidth, middleY, width, auraHeight * 0.5, 'rgba(39,126,232,0.28)', frame.opacity * 0.65);
+    }
+    softEllipse(context, ground.x, middleY + auraHeight * 0.06, auraWidth * 0.68, auraHeight * 0.44, 'rgba(63,184,255,0.22)', frame.opacity * 0.6);
+
+    if (!frame.reducedMotion) {
+      for (let index = 0; index < 8; index += 1) {
+        const seed = SPARK_SEEDS[index];
+        const particle = risingParticle(seed, frame.elapsedMs * 0.78);
+        const horizontal = Math.max(-0.9, Math.min(0.9, particle.horizontal));
+        const x = ground.x + horizontal * auraWidth;
+        const y = headTop + auraHeight * (0.94 - particle.progress * 0.88);
+        const puffHeight = Math.min(auraHeight * 0.22, y - headTop);
+        const puffWidth = Math.min(auraWidth * 0.26, auraWidth * (1 - Math.abs(horizontal)));
+        softEllipse(context, x, y, puffWidth, puffHeight, 'rgba(63,184,255,0.18)', frame.opacity * particle.opacity * 0.8);
+      }
+    }
+  }
+  if (layer !== 'rear' && !frame.reducedMotion) {
     context.shadowBlur = 0;
     for (const seed of SPARK_SEEDS) {
       const particle = risingParticle(seed, frame.elapsedMs);

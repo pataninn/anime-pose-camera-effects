@@ -24,7 +24,7 @@ export function CameraStage() {
   const triggerSessionId = camera.state.status === 'ready' ? camera.state.sessionId : null;
   const framing = useAuraFraming(stageRef, videoRef);
   const trigger = usePoseTrigger(tracking.frameRef, triggerSessionId, TRIGGER_CONFIG, framing.resolve);
-  const effect = useAfterglow(effectCanvasRef, videoRef, { event: trigger.event, phase: trigger.phase, sessionId: triggerSessionId, enabled: effectsEnabled, reducedMotion, layoutRef: framing.layoutRef, onInterrupt: trigger.interrupt });
+  const effect = useAfterglow(effectCanvasRef, videoRef, { event: trigger.event, phase: trigger.phase, sessionId: triggerSessionId, enabled: effectsEnabled, reducedMotion, layoutRef: framing.layoutRef, maskedFrameRef: tracking.maskedFrameRef, onInterrupt: trigger.interrupt });
   const trackingStatus = tracking.state.phase === 'error' ? tracking.state.message
     : tracking.state.phase === 'ready' ? trigger.message
     : 'Camera ready. Preparing pose tracking...';

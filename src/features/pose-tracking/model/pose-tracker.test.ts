@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPoseTracker } from './pose-tracker';
-import type { PoseModel, TrackingState } from './types';
+import type { MaskState, PoseModel, TrackedMaskedFrame, TrackingState } from './types';
 import type { PoseFrame } from '@/entities/pose';
 
-function harness(loadModel?: (signal: AbortSignal) => Promise<PoseModel>) {
+function harness(loadModel?: (signal: AbortSignal) => Promise<PoseModel>, masking = false) {
   const video = document.createElement('video');
   Object.defineProperties(video, {
     readyState: { value: 4 }, videoWidth: { value: 1280 }, videoHeight: { value: 720 },
@@ -13,12 +13,16 @@ function harness(loadModel?: (signal: AbortSignal) => Promise<PoseModel>) {
   const model: PoseModel = { delegate: 'CPU', detect: vi.fn(() => ({ landmarks: [] })), close: vi.fn() };
   const frames: (PoseFrame | null)[] = [];
   const states: TrackingState[] = [];
+  let pair: TrackedMaskedFrame | null = null;
+  const masks: MaskState[] = [];
   let time = 100;
   let nextHandle = 0;
   const callbacks = new Map<number, FrameRequestCallback>();
   const tracker = createPoseTracker({
     video, sessionId: 7, onFrame: (frame) => frames.push(frame), onState: (state) => states.push(state),
     loadModel: loadModel ?? (async () => model), now: () => time,
+    onMaskedFrame: masking ? (next) => { pair?.image.dispose(); pair = next; } : undefined,
+    onMaskState: (state) => masks.push(state),
     requestFrame: (callback) => { callbacks.set(++nextHandle, callback); return nextHandle; },
     cancelFrame: (handle) => { callbacks.delete(handle); },
     visibilityTarget: visibility as unknown as Document,
@@ -31,10 +35,29 @@ function harness(loadModel?: (signal: AbortSignal) => Promise<PoseModel>) {
     callbacks.delete(first[0]);
     first[1](time);
   }
-  return { tracker, model, video, visibility, states, frames, callbacks, tick };
+  return { tracker, model, video, visibility, states, frames, callbacks, tick, getPair: () => pair, masks, elapse: (ms: number) => { time += ms; } };
 }
 
 describe('pose inference scheduling', () => {
+  it('publishes exact capture/pose identity, disposes replacements and clears hidden/stop packets', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn(),clearRect:vi.fn()} as unknown as CanvasRenderingContext2D);
+    const h=harness(undefined,true);
+    vi.mocked(h.model.detect).mockImplementation(() => ({landmarks:[],mask:{width:2,height:2,alpha:new Uint8ClampedArray([0,255,255,0])}}));
+    await h.tracker.start();h.tick(100,1);const first=h.getPair()!;
+    expect(first.image).toMatchObject({sessionId:7,frameId:1,timestampMs:100,mediaTimeMs:1000,sourceWidthPx:1280,sourceHeightPx:720,captureWidthPx:960,captureHeightPx:540,maskWidthPx:2,maskHeightPx:2});
+    expect(first.image.generation).toBe(first.frame.generation);expect(h.model.detect).toHaveBeenLastCalledWith(first.image.image,100,true,undefined);
+    h.tick(150,2);expect(first.image.disposed).toBe(true);expect(h.getPair()!.image.image).not.toBe(first.image.image);
+    const second=h.getPair()!;h.visibility.hidden=true;h.visibility.dispatchEvent(new Event('visibilitychange'));expect(second.image.disposed).toBe(true);expect(h.getPair()).toBeNull();h.tracker.stop();
+    vi.restoreAllMocks();
+  });
+  it('suppresses depth after three combined overruns while continuing pose-only scheduling', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn(),clearRect:vi.fn()} as unknown as CanvasRenderingContext2D);
+    const h=harness(undefined,true);h.model.setMasking=vi.fn(async()=>undefined);
+    vi.mocked(h.model.detect).mockImplementation(() => {h.elapse(110);return{landmarks:[]};});
+    await h.tracker.start();h.tick(100,1);h.tick(250,2);h.tick(400,3);
+    await vi.waitFor(()=>expect(h.model.setMasking).toHaveBeenCalledWith(false));expect(h.masks).toContain('slow');
+    h.tick(600,4);expect(h.model.detect).toHaveBeenLastCalledWith(h.video,600,false,undefined);expect(h.states.at(-1)?.phase).toBe('ready');h.tracker.stop();vi.restoreAllMocks();
+  });
   it('processes only new decoded frames and throttles without a work queue', async () => {
     const h = harness();
     await h.tracker.start();
