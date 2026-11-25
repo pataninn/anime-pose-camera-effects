@@ -32,6 +32,18 @@ function setup(mirrored = false) {
 }
 afterEach(() => vi.restoreAllMocks());
 describe('sustained aura renderer', () => {
+  it('applies a lowered head bound immediately while following the same activation', () => {
+    const h = setup(); h.renderer.startLive(packet(0)); h.tick(100, false);
+    const next = packet(100);
+    h.renderer.updateLayout({ ...next, layout: { ...next.layout, headCrown: { x: .5, y: .18 } } });
+    h.tick(150, false);
+    const projection = draw.mock.calls.at(-1)![1];
+    expect(projection.crownTop).toBeCloseTo(.18 * 360);
+    const bottom = projection.ground.y + projection.radiusY;
+    expect(projection.headTop).toBeCloseTo(bottom - (bottom - (.18 * 360 - projection.estimatedHeadHeightPx)) * 1.5);
+    expect(draw.mock.calls.at(-1)![2].elapsedMs).toBe(150);
+    h.renderer.dispose();
+  });
   it('handles unavailable context and caps DPR', () => {
     const canvas = document.createElement('canvas');
     vi.spyOn(canvas, 'getContext').mockReturnValue(null);

@@ -83,11 +83,12 @@ function glyph(context: CanvasRenderingContext2D): void {
 }
 /** Transparent foreground only; motifs adapt the supplied glyph/mist reference, not its opaque backdrop. */
 export function drawAfterglow(context: CanvasRenderingContext2D, layout: ProjectedAura, frame: AfterglowFrame): void {
-  const { ground, torso, auraWidth, auraHeight } = layout;
+  const { ground, auraWidth, auraHeight, headTop } = layout;
   const radius = layout.radius * frame.radiusFactor;
   context.save();
   context.globalCompositeOperation = 'source-over';
-  softEllipse(context, ground.x, ground.y, radius * 1.08, radius * 0.32, 'rgba(35,145,239,0.35)', frame.opacity * 0.85);
+  context.beginPath(); context.rect(0, headTop, context.canvas.width, Math.max(0, context.canvas.height - headTop)); context.clip();
+  softEllipse(context, ground.x, ground.y, radius * 1.08, Math.min(radius * 0.32, ground.y - headTop), 'rgba(35,145,239,0.35)', frame.opacity * 0.85);
   prepareAfterglow(context);
   const texture = glyphTextures.get(context);
   if (texture) {
@@ -96,24 +97,32 @@ export function drawAfterglow(context: CanvasRenderingContext2D, layout: Project
     context.drawImage(texture, ground.x - 512 * scale, ground.y - 192 * scale, 1024 * scale, 384 * scale);
     context.globalAlpha = 1;
   }
-  softEllipse(context, torso.x, torso.y, auraWidth, auraHeight, 'rgba(39,126,232,0.28)', frame.opacity);
-  softEllipse(context, torso.x, torso.y + auraHeight * 0.12, auraWidth * 0.58, auraHeight * 0.86, 'rgba(63,184,255,0.22)', frame.opacity);
-  softEllipse(context, torso.x, torso.y + auraHeight * 0.24, auraWidth * 0.25, auraHeight * 0.63, 'rgba(157,233,255,0.2)', frame.opacity);
+  // Broad overlapping soft columns fill the entire floor footprint; every column
+  // fades to zero at the estimated crown and reaches the near floor edge.
+  const middleY = headTop + auraHeight * 0.5;
+  for (const column of [-0.7, 0, 0.7]) {
+    const width = Math.min(auraWidth * 0.55, auraWidth * (1 - Math.abs(column)));
+    softEllipse(context, ground.x + column * auraWidth, middleY, width, auraHeight * 0.5, 'rgba(39,126,232,0.28)', frame.opacity * 0.65);
+  }
+  softEllipse(context, ground.x, middleY + auraHeight * 0.06, auraWidth * 0.68, auraHeight * 0.44, 'rgba(63,184,255,0.22)', frame.opacity * 0.6);
 
   if (!frame.reducedMotion) {
     for (let index = 0; index < 8; index += 1) {
       const seed = SPARK_SEEDS[index];
       const particle = risingParticle(seed, frame.elapsedMs * 0.78);
-      const x = torso.x + particle.horizontal * auraWidth * 0.74;
-      const y = ground.y - (ground.y - torso.y + auraHeight * 0.75) * particle.progress;
-      softEllipse(context, x, y, auraWidth * (0.23 + particle.progress * 0.17), auraHeight * (0.25 + particle.progress * 0.35), 'rgba(63,184,255,0.18)', frame.opacity * particle.opacity);
+      const horizontal = Math.max(-0.9, Math.min(0.9, particle.horizontal));
+      const x = ground.x + horizontal * auraWidth;
+      const y = headTop + auraHeight * (0.94 - particle.progress * 0.88);
+      const puffHeight = Math.min(auraHeight * 0.22, y - headTop);
+      const puffWidth = Math.min(auraWidth * 0.26, auraWidth * (1 - Math.abs(horizontal)));
+      softEllipse(context, x, y, puffWidth, puffHeight, 'rgba(63,184,255,0.18)', frame.opacity * particle.opacity * 0.8);
     }
     context.shadowBlur = 0;
     for (const seed of SPARK_SEEDS) {
       const particle = risingParticle(seed, frame.elapsedMs);
-      const x = torso.x + particle.horizontal * auraWidth * 0.68;
-      const y = torso.y + auraHeight * 0.85 - particle.progress * auraHeight * 1.95;
-      context.globalAlpha = frame.opacity * particle.opacity * 0.85;
+      const x = ground.x + particle.horizontal * auraWidth * 0.86;
+      const y = headTop + auraHeight * (0.94 - particle.progress * 0.9);
+      context.globalAlpha = frame.opacity * particle.opacity * 0.85 * Math.min(1, (y - headTop) / (auraHeight * 0.12));
       context.fillStyle = seed.silver ? SILVER : ICE;
       context.beginPath(); context.arc(x, y, seed.silver ? 1.8 : 1.2, 0, Math.PI * 2); context.fill();
       if (seed.silver) { context.strokeStyle = ICE; context.lineWidth = 0.7; context.beginPath(); context.moveTo(x, y + 2); context.lineTo(x, y + 9); context.stroke(); }

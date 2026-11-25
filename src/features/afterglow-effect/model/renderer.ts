@@ -27,12 +27,12 @@ interface ActiveAura {
   packet: LiveAuraLayout | null;
   releasedAtMs: number | null;
 }
-const POINT_KEYS = ['leftFoot', 'rightFoot', 'groundCenter', 'leftShoulder', 'rightShoulder', 'hipCenter'] as const;
+const POINT_KEYS = ['leftFoot', 'rightFoot', 'groundCenter', 'leftShoulder', 'rightShoulder', 'hipCenter', 'headCrown'] as const;
 function copyLayout(layout: AuraLayout): AuraLayout {
   return Object.fromEntries(POINT_KEYS.map((key) => [key, { ...layout[key] }])) as unknown as AuraLayout;
 }
 function smoothLayout(current: AuraLayout, target: AuraLayout, amount: number): AuraLayout {
-  return Object.fromEntries(POINT_KEYS.map((key) => [key, { x: current[key].x + (target[key].x - current[key].x) * amount, y: current[key].y + (target[key].y - current[key].y) * amount }])) as unknown as AuraLayout;
+  return Object.fromEntries(POINT_KEYS.map((key) => [key, key === 'headCrown' ? { ...target[key] } : { x: current[key].x + (target[key].x - current[key].x) * amount, y: current[key].y + (target[key].y - current[key].y) * amount }])) as unknown as AuraLayout;
 }
 export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: AfterglowClock = {}): AfterglowRenderer | null {
   const context = canvas.getContext('2d');

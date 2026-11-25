@@ -56,6 +56,15 @@ export function deriveAuraLayout(frame: PoseFrame, minimumVisibility = 0.55): Au
   if (!leftFoot || !rightFoot || Math.abs(rightFoot.x - leftFoot.x) * frame.sourceWidthPx < shoulderWidth * 0.1) return invalid();
   const groundCenter = midpoint2D(leftFoot, rightFoot);
   if (!groundCenter) return invalid();
-  const layout: AuraLayout = { leftFoot, rightFoot, groundCenter, leftShoulder, rightShoulder, hipCenter };
+  // Pose has no crown landmark. Estimate above reliable face samples, or use a bounded
+  // shoulder/torso estimate if face tracking is absent; this is visual layout, never a matcher gate.
+  const face = [POSE_LANDMARKS.nose, POSE_LANDMARKS.leftEye, POSE_LANDMARKS.rightEye, POSE_LANDMARKS.leftEar, POSE_LANDMARKS.rightEar].map(point).filter((sample): sample is Landmark => sample !== null
+    && sample.y < shoulderCenter.y && sample.y >= shoulderCenter.y - torsoHeight * 0.8
+    && Math.abs(sample.x - shoulderCenter.x) * frame.sourceWidthPx <= shoulderWidth * 0.8);
+  const fallbackTop = shoulderCenter.y - Math.min(torsoHeight * 0.35, shoulderWidth / frame.sourceHeightPx * 0.5);
+  const faceTop = face.length >= 2 ? Math.min(...face.map((sample) => sample.y))
+    - Math.min(shoulderWidth / frame.sourceHeightPx * 0.12, torsoHeight * 0.25) : fallbackTop;
+  const headCrown = { x: shoulderCenter.x, y: Math.max(0, Math.min(shoulderCenter.y - torsoHeight * 0.05, Math.max(shoulderCenter.y - torsoHeight * 0.8, faceTop))) };
+  const layout: AuraLayout = { leftFoot, rightFoot, groundCenter, leftShoulder, rightShoulder, hipCenter, headCrown };
   return { usable: true, packet: { sessionId: frame.sessionId, frameId: frame.frameId, timestampMs: frame.timestampMs, sourceWidthPx: frame.sourceWidthPx, sourceHeightPx: frame.sourceHeightPx, layout } };
 }

@@ -8,6 +8,7 @@ const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 export const DEMO_AURA_LAYOUT: AuraLayout = {
   leftFoot: { x: 0.3, y: 0.79 }, rightFoot: { x: 0.7, y: 0.79 }, groundCenter: { x: 0.5, y: 0.79 },
   leftShoulder: { x: 0.4, y: 0.28 }, rightShoulder: { x: 0.6, y: 0.28 }, hipCenter: { x: 0.5, y: 0.58 },
+  headCrown: { x: 0.5, y: 0.15 },
 };
 export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => window.matchMedia?.(MOTION_QUERY).matches ?? false);

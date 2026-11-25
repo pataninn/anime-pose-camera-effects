@@ -3,6 +3,31 @@ import { deriveAuraLayout } from './aura-layout';
 import { createGroundedPoseFixture, patchGroundedJoint } from './aura-fixtures.test-utils';
 
 describe('observed foot and upper-body geometry', () => {
+  it('follows reliable face height with a bounded crown estimate', () => {
+    const base = deriveAuraLayout(createGroundedPoseFixture());
+    let lower = createGroundedPoseFixture();
+    for (const name of ['nose', 'leftEye', 'rightEye', 'leftEar', 'rightEar'] as const) {
+      const index = { nose: 0, leftEye: 2, rightEye: 5, leftEar: 7, rightEar: 8 }[name];
+      lower = patchGroundedJoint(lower, name, { y: lower.landmarks[index].y + 0.025 });
+    }
+    const next = deriveAuraLayout(lower);
+    expect(base.usable && next.usable).toBe(true);
+    if (!base.usable || !next.usable) return;
+    expect(next.packet.layout.headCrown.y).toBeCloseTo(base.packet.layout.headCrown.y + 0.025);
+    expect(next.packet.layout.groundCenter).toEqual(base.packet.layout.groundCenter);
+  });
+  it('uses a safe body-relative estimate when face samples are absent or malformed without gating the pose', () => {
+    let missing = createGroundedPoseFixture();
+    for (const name of ['nose', 'leftEye', 'rightEye', 'leftEar', 'rightEar'] as const) missing = patchGroundedJoint(missing, name, { visibility: 0 });
+    let malformed = missing;
+    for (const name of ['nose', 'leftEye', 'rightEye', 'leftEar', 'rightEar'] as const) malformed = patchGroundedJoint(malformed, name, { visibility: 0.95, x: NaN, y: -100 });
+    const fallback = deriveAuraLayout(missing); const bad = deriveAuraLayout(malformed);
+    expect(fallback.usable && bad.usable).toBe(true);
+    if (!fallback.usable || !bad.usable) return;
+    expect(bad.packet.layout.headCrown).toEqual(fallback.packet.layout.headCrown);
+    expect(fallback.packet.layout.headCrown.y).toBeGreaterThan(0);
+    expect(fallback.packet.layout.headCrown.y).toBeLessThan(0.22);
+  });
   it('anchors to observed soles and independently identifies the upper torso', () => {
     const result = deriveAuraLayout(createGroundedPoseFixture());
     expect(result.usable).toBe(true);
