@@ -1,6 +1,6 @@
 # Blue Silver Afterglow
 
-A browser-only React and TypeScript camera prototype, built with Vite. Pose tracking and the Canvas effect are added in subsequent task commits.
+A browser-only React and TypeScript camera prototype, built with Vite. MediaPipe tracks one person's body locally; recognition and the Canvas effect are added in subsequent task commits.
 
 ## Run
 
@@ -25,3 +25,11 @@ pnpm preview
 Start camera explicitly grants webcam access. The preview is mirrored and contained without cropping. Stop releases the stream. Use localhost or HTTPS in desktop Chrome; permission denial, no/busy device and disconnected-camera states provide retry guidance.
 
 The app has no backend, database, telemetry, or video-upload service. Development dependencies run locally; the production app is static.
+
+## Pose tracking
+
+`src/entities/pose/` defines image/world-coordinate types and pure geometry. `src/shared/lib/display-transform/` maps normalized coordinates into the contained, mirrored preview. `src/features/pose-tracking/` owns model loading, disposal, and a new-frame scheduler targeting 25 pose checks/second; this is a tuning target, not a measured performance guarantee. Hidden tabs suspend inference. Model failure leaves the preview usable and offers Retry tracking. Show tracking enables the optional body skeleton.
+
+The SDK is pinned to `@mediapipe/tasks-vision@0.10.32`. Its matching SIMD and fallback WASM files are served from `public/mediapipe/0.10.32/wasm/`. The official Lite model is pinned to [float16 version 1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) in `public/models/`. GPU initialization falls back to CPU when needed. Segmentation/masking is disabled in this prototype. SDK/runtime/model assets download from this app's own origin; webcam frames and landmarks are not uploaded or stored. Runtime redistribution includes its Apache 2.0 license under `public/mediapipe/LICENSE.txt`.
+
+Model output is estimated geometry, not a calibrated measurement. Passing synthetic/browser tests does not establish recognition accuracy on a real person's webcam.
