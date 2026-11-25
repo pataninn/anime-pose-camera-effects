@@ -1,28 +1,28 @@
 export interface PoseMatchConfig {
   readonly minimumVisibility: number;
   readonly maximumThighSlope: number;
+  readonly maximumKneeDropToTorsoRatio: number;
   readonly minimumThighToShoulderRatio: number;
   readonly minimumKneeSpreadToHipRatio: number;
   readonly maximumTorsoLean: number;
   readonly minimumTorsoToShoulderRatio: number;
-  readonly maximumWristHeightToShoulderRatio: number;
-  readonly minimumElbowAngleDegrees: number;
-  readonly minimumForwardReachRatio: number;
-  readonly maximumArmVerticalRatio: number;
-  readonly allowImageDepthFallback: boolean;
+  readonly maximumArmClusterToShoulderRatio: number;
 }
 
 /** Tunable prototype tolerances, not measured recognition accuracy or calibrated angles. */
 export const DEFAULT_POSE_MATCH_CONFIG: PoseMatchConfig = {
   minimumVisibility: 0.55,
-  maximumThighSlope: 0.55,
+  // abs(hip-to-knee pixel y delta) / 2D thigh length, not a knee angle.
+  // Raise to permit a shallower squat; 0.8 is a loose half-squat starting point.
+  maximumThighSlope: 0.8,
+  // Maximum downward knee distance from its hip / upright shoulder-to-hip height.
+  // Keeps a wide standing stance from passing on thigh slope alone; raise to relax.
+  maximumKneeDropToTorsoRatio: 0.65,
   minimumThighToShoulderRatio: 0.3,
   minimumKneeSpreadToHipRatio: 1.25,
   maximumTorsoLean: 0.5,
   minimumTorsoToShoulderRatio: 0.55,
-  maximumWristHeightToShoulderRatio: 0.55,
-  minimumElbowAngleDegrees: 125,
-  minimumForwardReachRatio: 0.45,
-  maximumArmVerticalRatio: 0.5,
-  allowImageDepthFallback: true,
+  // Largest pairwise shoulder/elbow/wrist distance in source pixels / shoulder width.
+  // Raise for a looser 2D cluster. No straight elbow, collinearity or depth is needed.
+  maximumArmClusterToShoulderRatio: 0.7,
 };

@@ -51,7 +51,17 @@ Model output is estimated geometry, not a calibrated measurement. Desktop Chrome
 
 ## Pose recognition and timing
 
-`src/features/pose-trigger/` owns pure reference-based matching and a separate timed state machine. Lower into a wide squat with thighs roughly horizontal, keep the torso upright, and extend either arm toward the camera near shoulder height. The other arm is unrestricted. This checks estimated arm position, not palm orientation or finger shape. Estimated world/depth geometry helps distinguish a forward reach from a sideways arm; tolerances are tunable heuristics.
+`src/features/pose-trigger/` owns pure pose matching and a separate timed state machine. Lower into a comfortable half-squat with feet apart, keep the torso upright, and bring either arm toward the camera. A relaxed, bent arm counts when its shoulder, elbow and wrist stay close together in the image. The other arm is unrestricted. Matching uses aspect-correct 2D source pixels and body-relative distances; it does not require a straight elbow, collinearity, reliable depth, palm orientation or finger shape. The relevant 2D joints must still be visible and finite, with a nonzero shoulder/body scale.
+
+### Tuning the pose
+
+Adjust `DEFAULT_POSE_MATCH_CONFIG` in `src/features/pose-trigger/model/match-config.ts`:
+
+- `maximumArmClusterToShoulderRatio` (0.7): largest pairwise shoulder/elbow/wrist pixel distance divided by shoulder width. Raise it for a looser arm cluster.
+- `maximumThighSlope` (0.8): absolute vertical hip-to-knee distance divided by 2D thigh length. This is not a knee angle; raise it to allow a shallower squat.
+- `maximumKneeDropToTorsoRatio` (0.65): how far each knee may sit below its hip, relative to shoulder-to-hip height. Raise it to relax depth further; this guard keeps wide standing from passing on diagonal thigh slope alone.
+
+These are adjustable half-squat starting values, not calibrated recognition accuracy. Raising squat limits too far can also admit ordinary standing. No sliders, ankle requirement or additional hand/depth model are involved.
 
 Hold the valid pose for 500 ms. A new fresh observation is required to finish the hold; a frozen/cached frame cannot trigger it. After activation, a 2000 ms cooldown and a confident pose release are both required before rearming. Tracking loss, excessive observation gaps and hidden tabs interrupt pending holds. Session changes reset the controller. React receives throttled progress and meaningful state messages; landmark buffers stay outside React state.
 

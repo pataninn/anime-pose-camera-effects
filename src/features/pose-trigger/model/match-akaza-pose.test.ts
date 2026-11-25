@@ -4,6 +4,16 @@ import { DEFAULT_POSE_MATCH_CONFIG } from './match-config';
 import { matchAkazaPose } from './match-akaza-pose';
 import { createPoseFixture, withImageJoint, withWorldJoint } from './pose-fixtures.test-utils';
 
+function compactArmFixture(side: 'left' | 'right' = 'left'): PoseFrame {
+  let frame = createPoseFixture('none');
+  const shoulderX = side === 'left' ? 0.4 : 0.6;
+  const direction = side === 'left' ? 1 : -1;
+  const elbow = side === 'left' ? POSE_LANDMARKS.leftElbow : POSE_LANDMARKS.rightElbow;
+  const wrist = side === 'left' ? POSE_LANDMARKS.leftWrist : POSE_LANDMARKS.rightWrist;
+  frame = withImageJoint(frame, elbow, { x: shoulderX + direction * 0.045, y: 0.33 });
+  return withImageJoint(frame, wrist, { x: shoulderX - direction * 0.03, y: 0.30 });
+}
+
 describe('reference stance matcher', () => {
   it.each(['left', 'right'] as const)('accepts the squat with a forward %s arm', (side) => {
     expect(matchAkazaPose(createPoseFixture(side))).toMatchObject({
@@ -24,7 +34,7 @@ describe('reference stance matcher', () => {
     frame = withImageJoint(frame, POSE_LANDMARKS.leftKnee, { x: 0.45, y: 0.85 });
     frame = withImageJoint(frame, POSE_LANDMARKS.rightKnee, { x: 0.65, y: 0.85 });
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
-    expect(matchAkazaPose(frame).unmetConditions).toContain('Lower into a squat until your thighs are roughly level.');
+    expect(matchAkazaPose(frame).unmetConditions).toContain('Lower into a comfortable half-squat.');
   });
 
   it('rejects a squat without a forward reach', () => {
@@ -49,18 +59,18 @@ describe('reference stance matcher', () => {
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
   });
 
-  it('does not override valid nonmatching world geometry with optimistic image depth', () => {
-    let frame = createPoseFixture();
+  it('ignores contradictory world geometry when the image-space cluster matches', () => {
+    let frame = compactArmFixture();
     frame = withWorldJoint(frame, POSE_LANDMARKS.leftElbow, { x: -0.5, y: -0.4, z: 0 });
     frame = withWorldJoint(frame, POSE_LANDMARKS.leftWrist, { x: -0.8, y: -0.4, z: 0 });
-    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true });
   });
 
-  it('rejects a folded reaching arm rather than requiring only wrist depth', () => {
-    let frame = createPoseFixture();
+  it('accepts a folded, non-collinear compact arm without an extension-angle gate', () => {
+    let frame = compactArmFixture();
     frame = withWorldJoint(frame, POSE_LANDMARKS.leftElbow, { x: -0.2, y: -0.4, z: -0.5 });
     frame = withWorldJoint(frame, POSE_LANDMARKS.leftWrist, { x: -0.2, y: -0.4, z: -0.2 });
-    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true });
   });
 
   it('requires an upright torso and a wide stance', () => {
@@ -77,7 +87,7 @@ describe('reference stance matcher', () => {
   });
 
   it('keeps positive matching stable under translation and uniform scale', () => {
-    const original = createPoseFixture();
+    const original = compactArmFixture();
     const scaled: PoseFrame = {
       ...original,
       landmarks: original.landmarks.map((point) => ({ ...point, x: point.x * 0.8 + 0.1, y: point.y * 0.8 + 0.08, z: point.z * 0.8 })),
@@ -87,7 +97,7 @@ describe('reference stance matcher', () => {
   });
 
   it('uses source dimensions consistently when the same body pixels use a different frame aspect', () => {
-    const original = createPoseFixture();
+    const original = compactArmFixture();
     const resized: PoseFrame = {
       ...original,
       sourceWidthPx: 1600,
@@ -122,23 +132,31 @@ describe('reference stance matcher', () => {
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
   });
 
-  it('uses a documented image-depth fallback for missing or invalid world points', () => {
-    const original = createPoseFixture();
+  it('requires no world/depth data for the 2D cluster rule', () => {
+    const original = compactArmFixture();
     expect(matchAkazaPose({ ...original, worldLandmarks: undefined }).matches).toBe(true);
     const invalidWorld = withWorldJoint(original, POSE_LANDMARKS.leftWrist, { z: NaN });
     expect(matchAkazaPose(invalidWorld).matches).toBe(true);
-    expect(matchAkazaPose({ ...original, worldLandmarks: undefined }, { ...DEFAULT_POSE_MATCH_CONFIG, allowImageDepthFallback: false }))
-      .toMatchObject({ tracking: 'unusable', matches: false });
+    const invalidUnusedDepth: PoseFrame = { ...original, landmarks: original.landmarks.map((joint) => ({ ...joint, z: NaN })), worldLandmarks: undefined };
+    expect(matchAkazaPose(invalidUnusedDepth)).toMatchObject({ tracking: 'usable', matches: true });
   });
 
-  it('does not interpret a short projected arm with no forward depth as a reach', () => {
+  it('accepts compact projected points without estimating forward depth', () => {
     const original = createPoseFixture();
     const frame: PoseFrame = {
       ...original,
       worldLandmarks: undefined,
       landmarks: original.landmarks.map((joint) => ({ ...joint, z: 0 })),
     };
-    expect(matchAkazaPose(frame).matches).toBe(false);
+    expect(matchAkazaPose(frame).matches).toBe(true);
+  });
+
+  it('accepts overlapping projected arm joints when body scale and 2D confidence remain usable', () => {
+    let frame = createPoseFixture('none');
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftElbow, { x: 0.4, y: 0.25, z: NaN });
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftWrist, { x: 0.4, y: 0.25, z: NaN });
+    frame = { ...frame, worldLandmarks: undefined };
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true, matchedArm: 'left' });
   });
 
   it('rejects invalid source dimensions and invalid configuration', () => {
@@ -151,5 +169,45 @@ describe('reference stance matcher', () => {
     const result = matchAkazaPose(createPoseFixture('none'));
     expect(result.matches).toBe(false);
     expect(result.score).toBeLessThan(0.6);
+  });
+
+  it.each(['left', 'right'] as const)('accepts a loose non-collinear %s arm cluster', (side) => {
+    expect(matchAkazaPose(compactArmFixture(side))).toMatchObject({ tracking: 'usable', matches: true, matchedArm: side });
+  });
+
+  it('lets the named cluster-distance setting tighten or loosen pairwise proximity', () => {
+    const frame = compactArmFixture();
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumArmClusterToShoulderRatio: 0.1 }).matches).toBe(false);
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumArmClusterToShoulderRatio: 0.7 }).matches).toBe(true);
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumArmClusterToShoulderRatio: NaN }).tracking).toBe('unusable');
+  });
+
+  it('rejects non-finite or hidden 2D arm observations while ignoring unused z', () => {
+    const frame = compactArmFixture();
+    expect(matchAkazaPose(withImageJoint(frame, POSE_LANDMARKS.leftElbow, { x: NaN })).tracking).toBe('unusable');
+    expect(matchAkazaPose(withImageJoint(frame, POSE_LANDMARKS.leftWrist, { visibility: 0 })).tracking).toBe('unusable');
+  });
+
+  it('accepts a comfortable half-squat with thighs sloping down rather than level', () => {
+    let frame = compactArmFixture();
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftKnee, { x: 0.34, y: 0.78 });
+    frame = withImageJoint(frame, POSE_LANDMARKS.rightKnee, { x: 0.76, y: 0.78 });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true });
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumThighSlope: 0.55 }).matches).toBe(false);
+  });
+
+  it('does not treat a slight knee bend as the requested half-squat', () => {
+    let frame = compactArmFixture();
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftKnee, { x: 0.4, y: 0.84 });
+    frame = withImageJoint(frame, POSE_LANDMARKS.rightKnee, { x: 0.7, y: 0.84 });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
+  });
+
+  it('rejects wide standing even when diagonal thighs satisfy the looser slope limit', () => {
+    let frame = compactArmFixture();
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftKnee, { x: 0.25, y: 0.95 });
+    frame = withImageJoint(frame, POSE_LANDMARKS.rightKnee, { x: 0.85, y: 0.95 });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumKneeDropToTorsoRatio: 1.1 }).matches).toBe(true);
   });
 });

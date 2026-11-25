@@ -9,8 +9,8 @@ export function PoseGuide() {
       </svg>
       <ol className="guide-steps">
         <li><span className="step-number">01</span><div><h3>Step back</h3><p>Keep your shoulders, hips, and knees in view.</p></div></li>
-        <li><span className="step-number">02</span><div><h3>Find the squat</h3><p>Feet apart. Lower until your thighs are roughly level.</p></div></li>
-        <li><span className="step-number">03</span><div><h3>Reach forward</h3><p>Extend either arm toward the camera and hold for 0.5 seconds.</p></div></li>
+        <li><span className="step-number">02</span><div><h3>Find the squat</h3><p>Feet apart. A comfortable half-squat is enough.</p></div></li>
+        <li><span className="step-number">03</span><div><h3>Reach forward</h3><p>Reach either arm toward the camera. A relaxed bend is fine. Hold for 0.5 seconds.</p></div></li>
       </ol>
       <p className="guide-note">We check your arm position, not your fingers.</p>
       <div className="reset-note"><span className="reset-line" aria-hidden="true" /><p>After the burst, stand up or lower your arm before trying again.</p></div>

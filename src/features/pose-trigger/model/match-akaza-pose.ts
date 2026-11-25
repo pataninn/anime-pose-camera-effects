@@ -1,14 +1,10 @@
 import {
-  angleDegrees3D,
   distance2D,
-  distance3D,
-  isVisibleLandmark,
   midpoint2D,
   POSE_LANDMARKS,
   toImagePoint,
   type Landmark,
   type Point2D,
-  type Point3D,
   type PoseFrame,
 } from '@/entities/pose';
 import { DEFAULT_POSE_MATCH_CONFIG, type PoseMatchConfig } from './match-config';
@@ -46,42 +42,12 @@ function unusable(reason: string): PoseMatchResult {
 
 function usableLandmark(frame: PoseFrame, index: number, config: PoseMatchConfig): Landmark | null {
   const landmark = frame.landmarks[index];
-  return isVisibleLandmark(landmark, config.minimumVisibility) ? landmark : null;
-}
-
-function finitePoint3D(point: Point3D | undefined): point is Point3D {
-  return Boolean(point && [point.x, point.y, point.z].every(Number.isFinite));
-}
-
-function hasArmGeometry(shoulder: Point3D, elbow: Point3D, wrist: Point3D): boolean {
-  const upperLength = distance3D(shoulder, elbow);
-  const lowerLength = distance3D(elbow, wrist);
-  return upperLength !== null && lowerLength !== null &&
-    upperLength > MIN_BODY_LENGTH && lowerLength > MIN_BODY_LENGTH;
-}
-
-function armCoordinates(
-  frame: PoseFrame,
-  indices: readonly [number, number, number],
-  image: readonly [Landmark, Landmark, Landmark],
-  config: PoseMatchConfig,
-): readonly [Point3D, Point3D, Point3D] | null {
-  const shoulder = frame.worldLandmarks?.[indices[0]];
-  const elbow = frame.worldLandmarks?.[indices[1]];
-  const wrist = frame.worldLandmarks?.[indices[2]];
-  if (finitePoint3D(shoulder) && finitePoint3D(elbow) && finitePoint3D(wrist) && hasArmGeometry(shoulder, elbow, wrist)) {
-    return [shoulder, elbow, wrist];
-  }
-  if (!config.allowImageDepthFallback) return null;
-
-  // MediaPipe image z is approximately in image-width units, not image-height units.
-  const convert = (point: Landmark): Point3D => ({
-    x: point.x * frame.sourceWidthPx,
-    y: point.y * frame.sourceHeightPx,
-    z: point.z * frame.sourceWidthPx,
-  });
-  const points = [convert(image[0]), convert(image[1]), convert(image[2])] as const;
-  return points.every(finitePoint3D) && hasArmGeometry(...points) ? points : null;
+  // This matcher is deliberately 2D: estimated image/world z does not gate usability.
+  if (!landmark || ![landmark.x, landmark.y, landmark.visibility].every(Number.isFinite)
+    || landmark.visibility < config.minimumVisibility || landmark.visibility > 1) return null;
+  if (landmark.presence !== undefined && (!Number.isFinite(landmark.presence)
+    || landmark.presence < config.minimumVisibility || landmark.presence > 1)) return null;
+  return landmark;
 }
 
 function checkArm(frame: PoseFrame, side: ArmSide, shoulderWidth: number, config: PoseMatchConfig): ArmResult {
@@ -93,41 +59,27 @@ function checkArm(frame: PoseFrame, side: ArmSide, shoulderWidth: number, config
   const wrist = usableLandmark(frame, indices[2], config);
   if (!shoulder || !elbow || !wrist) return { usable: false, matches: false, unmetConditions: [] };
 
-  const points = armCoordinates(frame, indices, [shoulder, elbow, wrist], config);
-  if (!points) return { usable: false, matches: false, unmetConditions: [] };
-  const [worldShoulder, worldElbow, worldWrist] = points;
-  const upperLength = distance3D(worldShoulder, worldElbow);
-  const lowerLength = distance3D(worldElbow, worldWrist);
-  const elbowAngle = angleDegrees3D(worldShoulder, worldElbow, worldWrist);
-  if (upperLength === null || lowerLength === null || elbowAngle === null) {
-    return { usable: false, matches: false, unmetConditions: [] };
-  }
-
-  const armLength = upperLength + lowerLength;
-  const unmetConditions: string[] = [];
-  if (Math.abs(wrist.y - shoulder.y) * frame.sourceHeightPx / shoulderWidth > config.maximumWristHeightToShoulderRatio) {
-    unmetConditions.push('Keep your reaching arm near shoulder height.');
-  }
-  if (elbowAngle < config.minimumElbowAngleDegrees) unmetConditions.push('Extend your reaching arm a little more.');
-  if (
-    (worldShoulder.z - worldWrist.z) / armLength < config.minimumForwardReachRatio ||
-    Math.abs(worldWrist.y - worldShoulder.y) / armLength > config.maximumArmVerticalRatio
-  ) unmetConditions.push('Reach either arm forward toward the camera.');
-
+  const shoulderPx = toImagePoint(shoulder, frame);
+  const elbowPx = toImagePoint(elbow, frame);
+  const wristPx = toImagePoint(wrist, frame);
+  if (!shoulderPx || !elbowPx || !wristPx) return { usable: false, matches: false, unmetConditions: [] };
+  const distances = [distance2D(shoulderPx, elbowPx), distance2D(elbowPx, wristPx), distance2D(shoulderPx, wristPx)];
+  if (distances.some((distance) => distance === null)) return { usable: false, matches: false, unmetConditions: [] };
+  const maximumDistance = Math.max(...distances.filter((distance): distance is number => distance !== null));
+  const matches = maximumDistance / shoulderWidth <= config.maximumArmClusterToShoulderRatio;
+  const unmetConditions = matches ? [] : ['Bring either arm toward the camera with a relaxed bend.'];
   return { usable: true, matches: unmetConditions.length === 0, unmetConditions };
 }
 
 function validConfig(config: PoseMatchConfig): boolean {
   const values = [
-    config.minimumVisibility, config.maximumThighSlope, config.minimumThighToShoulderRatio,
+    config.minimumVisibility, config.maximumThighSlope, config.maximumKneeDropToTorsoRatio, config.minimumThighToShoulderRatio,
     config.minimumKneeSpreadToHipRatio, config.maximumTorsoLean, config.minimumTorsoToShoulderRatio,
-    config.maximumWristHeightToShoulderRatio, config.minimumElbowAngleDegrees,
-    config.minimumForwardReachRatio, config.maximumArmVerticalRatio,
+    config.maximumArmClusterToShoulderRatio,
   ];
   return values.every((value) => Number.isFinite(value) && value >= 0) &&
     config.minimumVisibility <= 1 && config.maximumThighSlope <= 1 &&
-    config.minimumElbowAngleDegrees <= 180 && config.minimumForwardReachRatio <= 1 &&
-    config.maximumArmVerticalRatio <= 1;
+    config.maximumArmClusterToShoulderRatio > 0;
 }
 
 /** Reference-based body-position heuristic; does not recognize palms or finger shapes. */
@@ -173,13 +125,15 @@ export function matchAkazaPose(frame: PoseFrame, config = DEFAULT_POSE_MATCH_CON
   ) return unusable('Face the camera and keep your body clearly in view.');
 
   const unmetConditions: string[] = [];
+  const torsoRise = hipCenter.y - shoulderCenter.y;
+  const kneeDrop = Math.max(0, leftKneePx.y - leftHipPx.y, rightKneePx.y - rightHipPx.y);
   if (
     Math.abs(leftKneePx.y - leftHipPx.y) / leftThigh > config.maximumThighSlope ||
     Math.abs(rightKneePx.y - rightHipPx.y) / rightThigh > config.maximumThighSlope ||
-    Math.min(leftThigh, rightThigh) / shoulderWidth < config.minimumThighToShoulderRatio
-  ) unmetConditions.push('Lower into a squat until your thighs are roughly level.');
+    Math.min(leftThigh, rightThigh) / shoulderWidth < config.minimumThighToShoulderRatio ||
+    kneeDrop / Math.max(torsoRise, MIN_BODY_LENGTH) > config.maximumKneeDropToTorsoRatio
+  ) unmetConditions.push('Lower into a comfortable half-squat.');
   if (kneeWidth / hipWidth < config.minimumKneeSpreadToHipRatio) unmetConditions.push('Keep your feet and knees apart.');
-  const torsoRise = hipCenter.y - shoulderCenter.y;
   if (
     torsoRise / shoulderWidth < config.minimumTorsoToShoulderRatio ||
     Math.abs(shoulderCenter.x - hipCenter.x) / Math.max(torsoRise, MIN_BODY_LENGTH) > config.maximumTorsoLean

@@ -29,7 +29,8 @@ describe('application foundation', () => {
   it('provides pose instructions outside its decorative illustration', () => {
     render(<App />);
     expect(screen.getByRole('complementary', { name: 'Make it yours.' })).toBeVisible();
-    expect(screen.getByText(/Extend either arm toward the camera/)).toBeVisible();
+    expect(screen.getByText(/Reach either arm toward the camera/)).toBeVisible();
+    expect(screen.getByText('Feet apart. A comfortable half-squat is enough.')).toBeVisible();
     expect(screen.getByRole('progressbar', { name: 'Pose hold' })).toHaveAttribute('value', '0');
   });
 
