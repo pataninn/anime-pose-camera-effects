@@ -7,6 +7,7 @@ export interface PoseMatchConfig {
   readonly maximumTorsoLean: number;
   readonly minimumTorsoToShoulderRatio: number;
   readonly maximumArmClusterToShoulderRatio: number;
+  readonly maximumWristHeightToShoulderRatio: number;
 }
 
 /** Tunable prototype tolerances, not measured recognition accuracy or calibrated angles. */
@@ -24,5 +25,8 @@ export const DEFAULT_POSE_MATCH_CONFIG: PoseMatchConfig = {
   minimumTorsoToShoulderRatio: 0.55,
   // Largest pairwise shoulder/elbow/wrist distance in source pixels / shoulder width.
   // Raise for a looser 2D cluster. No straight elbow, collinearity or depth is needed.
-  maximumArmClusterToShoulderRatio: 0.7,
+  maximumArmClusterToShoulderRatio: 1.0,
+  // Absolute wrist-to-own-shoulder vertical pixel gap / shoulder width.
+  // A broad near-shoulder band keeps hanging/overhead hands out; raise for more height freedom.
+  maximumWristHeightToShoulderRatio: 0.6,
 };

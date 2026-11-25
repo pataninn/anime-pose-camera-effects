@@ -51,13 +51,14 @@ Model output is estimated geometry, not a calibrated measurement. Desktop Chrome
 
 ## Pose recognition and timing
 
-`src/features/pose-trigger/` owns pure pose matching and a separate timed state machine. Lower into a comfortable half-squat with feet apart, keep the torso upright, and bring either arm toward the camera. A relaxed, bent arm counts when its shoulder, elbow and wrist stay close together in the image. The other arm is unrestricted. Matching uses aspect-correct 2D source pixels and body-relative distances; it does not require a straight elbow, collinearity, reliable depth, palm orientation or finger shape. The relevant 2D joints must still be visible and finite, with a nonzero shoulder/body scale.
+`src/features/pose-trigger/` owns pure pose matching and a separate timed state machine. Lower into a comfortable half-squat with feet apart, keep the torso upright, and bring either arm toward the camera. A relaxed, bent arm counts when its shoulder, elbow and wrist stay close together in the image, with the wrist broadly near its own shoulder height. The other arm is unrestricted. Matching uses aspect-correct 2D source pixels and body-relative distances; it does not require a straight elbow, collinearity, reliable depth, palm orientation or finger shape. The relevant 2D joints must still be visible and finite, with a nonzero shoulder/body scale.
 
 ### Tuning the pose
 
 Adjust `DEFAULT_POSE_MATCH_CONFIG` in `src/features/pose-trigger/model/match-config.ts`:
 
-- `maximumArmClusterToShoulderRatio` (0.7): largest pairwise shoulder/elbow/wrist pixel distance divided by shoulder width. Raise it for a looser arm cluster.
+- `maximumArmClusterToShoulderRatio` (1.0): largest pairwise shoulder/elbow/wrist pixel distance divided by shoulder width. Raise it for a looser arm cluster; the default allows up to one shoulder width of separation.
+- `maximumWristHeightToShoulderRatio` (0.6): absolute vertical wrist-to-own-shoulder pixel gap divided by shoulder width. This broad near-shoulder band rejects hanging/obvious overhead hands without checking elbow height or arm straightness. Raise it to allow more wrist-height variation.
 - `maximumThighSlope` (0.8): absolute vertical hip-to-knee distance divided by 2D thigh length. This is not a knee angle; raise it to allow a shallower squat.
 - `maximumKneeDropToTorsoRatio` (0.65): how far each knee may sit below its hip, relative to shoulder-to-hip height. Raise it to relax depth further; this guard keeps wide standing from passing on diagonal thigh slope alone.
 

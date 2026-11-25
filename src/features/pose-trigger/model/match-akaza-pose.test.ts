@@ -175,6 +175,37 @@ describe('reference stance matcher', () => {
     expect(matchAkazaPose(compactArmFixture(side))).toMatchObject({ tracking: 'usable', matches: true, matchedArm: side });
   });
 
+  it.each(['left', 'right'] as const)('allows a broader bent %s arm near shoulder height beyond the old 0.7 cluster', (side) => {
+    let frame = createPoseFixture('none');
+    const shoulderX = side === 'left' ? 0.4 : 0.6;
+    const direction = side === 'left' ? 1 : -1;
+    const elbow = side === 'left' ? POSE_LANDMARKS.leftElbow : POSE_LANDMARKS.rightElbow;
+    const wrist = side === 'left' ? POSE_LANDMARKS.leftWrist : POSE_LANDMARKS.rightWrist;
+    frame = withImageJoint(frame, elbow, { x: shoulderX + direction * 0.12, y: 0.33 });
+    frame = withImageJoint(frame, wrist, { x: shoulderX + direction * 0.17, y: 0.23 });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true, matchedArm: side });
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumArmClusterToShoulderRatio: 0.7 }).matches).toBe(false);
+  });
+
+  it('keeps the height band configurable without adding an elbow-height gate', () => {
+    let frame = compactArmFixture();
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftElbow, { y: 0.03 });
+    expect(matchAkazaPose(frame).matches).toBe(true);
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumWristHeightToShoulderRatio: 0.01 }).matches).toBe(false);
+    expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumWristHeightToShoulderRatio: NaN }).tracking).toBe('unusable');
+  });
+
+  it('rejects hanging and overhead wrists through the broad height band, even inside the larger cluster', () => {
+    const hanging = createPoseFixture('none');
+    expect(matchAkazaPose(hanging).matches).toBe(false);
+    expect(matchAkazaPose(hanging, { ...DEFAULT_POSE_MATCH_CONFIG, maximumWristHeightToShoulderRatio: 1 }).matches).toBe(true);
+    let overhead = withImageJoint(hanging, POSE_LANDMARKS.leftElbow, { x: 0.4, y: 0.1 });
+    overhead = withImageJoint(overhead, POSE_LANDMARKS.leftWrist, { x: 0.4, y: 0 });
+    const result = matchAkazaPose(overhead);
+    expect(result.matches).toBe(false);
+    expect(result.unmetConditions).toContain('Keep your hand broadly near shoulder height.');
+  });
+
   it('lets the named cluster-distance setting tighten or loosen pairwise proximity', () => {
     const frame = compactArmFixture();
     expect(matchAkazaPose(frame, { ...DEFAULT_POSE_MATCH_CONFIG, maximumArmClusterToShoulderRatio: 0.1 }).matches).toBe(false);

@@ -66,8 +66,13 @@ function checkArm(frame: PoseFrame, side: ArmSide, shoulderWidth: number, config
   const distances = [distance2D(shoulderPx, elbowPx), distance2D(elbowPx, wristPx), distance2D(shoulderPx, wristPx)];
   if (distances.some((distance) => distance === null)) return { usable: false, matches: false, unmetConditions: [] };
   const maximumDistance = Math.max(...distances.filter((distance): distance is number => distance !== null));
-  const matches = maximumDistance / shoulderWidth <= config.maximumArmClusterToShoulderRatio;
-  const unmetConditions = matches ? [] : ['Bring either arm toward the camera with a relaxed bend.'];
+  const unmetConditions: string[] = [];
+  if (maximumDistance / shoulderWidth > config.maximumArmClusterToShoulderRatio) {
+    unmetConditions.push('Bring either arm toward the camera with a relaxed bend.');
+  }
+  if (Math.abs(wristPx.y - shoulderPx.y) / shoulderWidth > config.maximumWristHeightToShoulderRatio) {
+    unmetConditions.push('Keep your hand broadly near shoulder height.');
+  }
   return { usable: true, matches: unmetConditions.length === 0, unmetConditions };
 }
 
@@ -76,6 +81,7 @@ function validConfig(config: PoseMatchConfig): boolean {
     config.minimumVisibility, config.maximumThighSlope, config.maximumKneeDropToTorsoRatio, config.minimumThighToShoulderRatio,
     config.minimumKneeSpreadToHipRatio, config.maximumTorsoLean, config.minimumTorsoToShoulderRatio,
     config.maximumArmClusterToShoulderRatio,
+    config.maximumWristHeightToShoulderRatio,
   ];
   return values.every((value) => Number.isFinite(value) && value >= 0) &&
     config.minimumVisibility <= 1 && config.maximumThighSlope <= 1 &&
