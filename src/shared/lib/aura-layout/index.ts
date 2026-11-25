@@ -36,7 +36,8 @@ export function projectAuraLayout(layout: AuraLayout, transform: DisplayTransfor
   const shoulder = { x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftShoulder.y + rightShoulder.y) / 2 };
   const torsoHeight = hip.y - shoulder.y;
   if (shoulderWidth <= 1 || torsoHeight <= 1) return null;
-  const radius = Math.min(Math.max(Math.abs(rightFoot.x - leftFoot.x) * 0.72, shoulderWidth * 0.65), transform.sourceWidthPx * transform.scale * 0.85);
+  // Full floor width is four observed shoulder widths, before natural viewport clipping.
+  const radius = shoulderWidth * 2;
   const radiusY = radius * 0.26;
   return {
     ground, radius, radiusY,

@@ -6,6 +6,16 @@ const layout: AuraLayout = {
   leftShoulder: { x: 0.4, y: 0.25 }, rightShoulder: { x: 0.6, y: 0.25 }, hipCenter: { x: 0.5, y: 0.55 },
 };
 describe('grounded aura projection', () => {
+  it('uses four shoulder widths independently of foot spread, torso height and crop', () => {
+    const transform = createDisplayTransform({ sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 360, fit: 'contain', mirrored: true })!;
+    const result = projectAuraLayout(layout, transform)!;
+    expect(result.radius * 2).toBeCloseTo(4 * 0.2 * 640);
+    const changed = projectAuraLayout({ ...layout, leftFoot: { x: 0.1, y: 0.95 }, rightFoot: { x: 0.9, y: 0.95 }, hipCenter: { x: 0.5, y: 0.7 } }, transform)!;
+    expect(changed.radius).toBeCloseTo(result.radius);
+    const broad = projectAuraLayout({ ...layout, leftShoulder: { x: 0.05, y: 0.25 }, rightShoulder: { x: 0.95, y: 0.25 } }, transform)!;
+    expect(broad.radius * 2).toBeCloseTo(4 * 0.9 * 640);
+    expect(broad.ground).toEqual(result.ground);
+  });
   it('keeps the foot center fixed even when decorative circle edges clip', () => {
     const transform = createDisplayTransform({ sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 360, fit: 'contain', mirrored: false })!;
     const result = projectAuraLayout(layout, transform)!;

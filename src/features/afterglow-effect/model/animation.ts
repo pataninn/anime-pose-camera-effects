@@ -1,7 +1,7 @@
 export const AFTERGLOW_PREVIEW_DURATION_MS = 3000;
 export const AFTERGLOW_RELEASE_MS = 220;
 export const MAX_EFFECT_FRAME_GAP_MS = 400;
-export const AFTERGLOW_PARTICLE_COUNT = 64;
+export const AFTERGLOW_PARTICLE_COUNT = 8;
 export interface AfterglowFrame {
   readonly elapsedMs: number;
   readonly opacity: number;

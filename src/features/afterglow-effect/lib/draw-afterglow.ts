@@ -24,11 +24,13 @@ export function prepareAfterglow(context: CanvasRenderingContext2D): void {
   texture.width = 1024; texture.height = 384;
   const ink = texture.getContext('2d');
   if (!ink) return;
-  ink.translate(512, 192); ink.scale(460, 460 * 0.26);
+  // The sixfold tip x extent is .97*sin(60deg), not one unit.
+  // Normalize that extent so the projected diameter is exactly the agreed floor width.
+  ink.translate(512, 192); ink.scale(460 / (0.97 * Math.sin(Math.PI / 3)), 460 * 0.26 / 0.97);
   ink.lineCap = 'round'; ink.lineJoin = 'round';
-  ink.globalAlpha = 0.7; ink.strokeStyle = '#175e9f'; ink.lineWidth = 0.011; ink.shadowColor = BLUE; ink.shadowBlur = 14;
+  ink.globalAlpha = 0.7; ink.strokeStyle = '#175e9f'; ink.lineWidth = 0.018; ink.shadowColor = BLUE; ink.shadowBlur = 14;
   glyph(ink);
-  ink.globalAlpha = 0.9; ink.strokeStyle = ICE; ink.lineWidth = 0.004; ink.shadowBlur = 5;
+  ink.globalAlpha = 0.95; ink.strokeStyle = ICE; ink.lineWidth = 0.010; ink.shadowBlur = 5;
   glyph(ink);
   // Force lazy rasterization during setup rather than stalling the first held frame.
   ink.getImageData(0, 0, 1, 1);
@@ -45,13 +47,7 @@ function softEllipse(context: CanvasRenderingContext2D, x: number, y: number, wi
 }
 function glyph(context: CanvasRenderingContext2D): void {
   context.setLineDash([]);
-  context.beginPath(); context.arc(0, 0, 0.99, 0, Math.PI * 2); context.stroke();
-  for (const [radius, dash] of [[0.955, [0.005, 0.025]], [0.86, [0.07, 0.018, 0.007, 0.018]], [0.68, [0.005, 0.026]]] as const) {
-    context.setLineDash([...dash]);
-    context.beginPath(); context.arc(0, 0, radius, 0, Math.PI * 2); context.stroke();
-  }
-  context.setLineDash([]);
-  for (const radius of [0.49, 0.33, 0.18]) {
+  for (const radius of [0.68, 0.48, 0.28]) {
     context.beginPath();
     for (let side = 0; side < 6; side += 1) {
       const angle = side * Math.PI / 3 - Math.PI / 2;
@@ -62,22 +58,28 @@ function glyph(context: CanvasRenderingContext2D): void {
   }
   for (let arm = 0; arm < 6; arm += 1) {
     context.save(); context.rotate(arm * Math.PI / 3);
-    context.beginPath(); context.moveTo(0, -0.07); context.lineTo(0, -0.89);
-    context.moveTo(0, -0.89); context.lineTo(0.02, -0.93); context.lineTo(0, -0.97); context.lineTo(-0.02, -0.93); context.closePath();
+    context.beginPath(); context.moveTo(0, -0.055); context.lineTo(0, -0.89);
+    context.moveTo(0, -0.89); context.lineTo(0.035, -0.93); context.lineTo(0, -0.97); context.lineTo(-0.035, -0.93); context.closePath();
     for (const [root, spread] of [[0.23, 0.14], [0.41, 0.17], [0.59, 0.14], [0.75, 0.1]]) {
       for (const direction of [-1, 1]) {
         context.moveTo(0, -root); context.lineTo(spread * direction, -root - 0.08); context.lineTo(spread * direction, -root - 0.15);
+        // Secondary angular twigs retain the approved detailed, connected silhouette.
+        context.moveTo(spread * direction * 0.62, -root - 0.05);
+        context.lineTo((spread + 0.06) * direction, -root + 0.015);
       }
     }
     context.stroke();
-    for (const [root, spread] of [[0.23, 0.14], [0.41, 0.17], [0.59, 0.14]]) {
+    for (const [root, spread] of [[0.23, 0.14], [0.41, 0.17], [0.59, 0.14], [0.75, 0.1]]) {
       for (const direction of [-1, 1]) {
-        context.beginPath(); context.arc(spread * direction, -root - 0.08, 0.012, 0, Math.PI * 2); context.stroke();
+        for (const [x, y] of [[spread * direction, -root - 0.15], [(spread + 0.06) * direction, -root + 0.015]]) {
+          context.beginPath(); context.moveTo(x, y - 0.016); context.lineTo(x + 0.018, y);
+          context.lineTo(x, y + 0.016); context.lineTo(x - 0.018, y); context.closePath(); context.stroke();
+        }
       }
     }
     context.restore();
   }
-  for (const radius of [0.10, 0.05]) { context.beginPath(); context.arc(0, 0, radius, 0, Math.PI * 2); context.stroke(); }
+  context.beginPath(); context.arc(0, 0, 0.055, 0, Math.PI * 2); context.stroke();
 }
 /** Transparent foreground only; motifs adapt the supplied glyph/mist reference, not its opaque backdrop. */
 export function drawAfterglow(context: CanvasRenderingContext2D, layout: ProjectedAura, frame: AfterglowFrame): void {
@@ -100,19 +102,11 @@ export function drawAfterglow(context: CanvasRenderingContext2D, layout: Project
 
   if (!frame.reducedMotion) {
     for (let index = 0; index < 8; index += 1) {
-      const seed = SPARK_SEEDS[index * 7];
+      const seed = SPARK_SEEDS[index];
       const particle = risingParticle(seed, frame.elapsedMs * 0.78);
       const x = torso.x + particle.horizontal * auraWidth * 0.74;
       const y = ground.y - (ground.y - torso.y + auraHeight * 0.75) * particle.progress;
       softEllipse(context, x, y, auraWidth * (0.23 + particle.progress * 0.17), auraHeight * (0.25 + particle.progress * 0.35), 'rgba(63,184,255,0.18)', frame.opacity * particle.opacity);
-    }
-    context.strokeStyle = BLUE; context.lineWidth = 2;
-    for (const side of [-1, 1]) {
-      const wave = Math.sin(frame.elapsedMs / 850 + side) * auraWidth * 0.08;
-      context.globalAlpha = frame.opacity * 0.42;
-      context.beginPath(); context.moveTo(torso.x + side * auraWidth * 0.45, torso.y + auraHeight * 0.6);
-      context.bezierCurveTo(torso.x + side * auraWidth * 0.8 + wave, torso.y + auraHeight * 0.15, torso.x + side * auraWidth * 0.15 - wave, torso.y - auraHeight * 0.4, torso.x + side * auraWidth * 0.4, torso.y - auraHeight * 0.88);
-      context.stroke();
     }
     context.shadowBlur = 0;
     for (const seed of SPARK_SEEDS) {

@@ -15,10 +15,10 @@ describe('sustained aura sampling', () => {
   });
   it('recycles a fixed particle population with rising activity at late times', () => {
     expect(SPARK_SEEDS).toHaveLength(AFTERGLOW_PARTICLE_COUNT);
-    expect(AFTERGLOW_PARTICLE_COUNT).toBe(64);
+    expect(AFTERGLOW_PARTICLE_COUNT).toBe(8);
     for (const time of [2000, 5000, 20000]) {
       const particles = SPARK_SEEDS.map((seed) => risingParticle(seed, time));
-      expect(particles.filter((particle) => particle.opacity > 0.3).length).toBeGreaterThan(40);
+      expect(particles.filter((particle) => particle.opacity > 0.3).length).toBeGreaterThanOrEqual(5);
       expect(particles.every((particle) => particle.progress >= 0 && particle.progress < 1)).toBe(true);
     }
     expect(risingParticle(SPARK_SEEDS[0], 2000).progress).not.toBe(risingParticle(SPARK_SEEDS[0], 2100).progress);
