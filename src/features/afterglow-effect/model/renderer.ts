@@ -102,6 +102,7 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
         renderMode = 'masked';
         compositor.base(context!, pair.image, transform);
         drawAfterglow(context!, projection, sample, 'rear');
+        compositor.outline(context!, transform, sample.opacity);
         compositor.person(context!, transform);
         drawAfterglow(context!, projection, sample, 'front');
       } else drawAfterglow(context!, projection, sample);

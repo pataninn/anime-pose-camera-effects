@@ -5,7 +5,7 @@ import { matchAkazaPose } from './match-akaza-pose';
 import { createPoseFixture, withImageJoint, withWorldJoint } from './pose-fixtures.test-utils';
 
 function compactArmFixture(side: 'left' | 'right' = 'left'): PoseFrame {
-  let frame = createPoseFixture('none');
+  let frame = createPoseFixture(side);
   const shoulderX = side === 'left' ? 0.4 : 0.6;
   const direction = side === 'left' ? 1 : -1;
   const elbow = side === 'left' ? POSE_LANDMARKS.leftElbow : POSE_LANDMARKS.rightElbow;
@@ -15,18 +15,51 @@ function compactArmFixture(side: 'left' | 'right' = 'left'): PoseFrame {
 }
 
 describe('reference stance matcher', () => {
+  it.each(['left','right'] as const)('requires the opposite charging arm for a forward %s arm, including mirrored views', (side) => {
+    const frame=createPoseFixture(side);const mirrored={...frame,landmarks:frame.landmarks.map(joint=>({...joint,x:1-joint.x}))};
+    expect(matchAkazaPose(mirrored)).toMatchObject({matches:true,matchedArm:side});
+    const chargingWrist=side==='left'?POSE_LANDMARKS.rightWrist:POSE_LANDMARKS.leftWrist;
+    expect(matchAkazaPose(withImageJoint(frame,chargingWrist,{y:.65})).matches).toBe(false);
+  });
+  it('accepts exact wrist/elbow overlap as a charging proxy with no fist or depth recognition', () => {
+    let frame=createPoseFixture('left');const elbow=frame.landmarks[POSE_LANDMARKS.rightElbow];
+    frame=withImageJoint(frame,POSE_LANDMARKS.rightWrist,{x:elbow.x,y:elbow.y,z:NaN});
+    for(const index of [POSE_LANDMARKS.leftIndex,POSE_LANDMARKS.rightIndex,POSE_LANDMARKS.leftPinky,POSE_LANDMARKS.rightPinky])frame=withImageJoint(frame,index,{visibility:0,x:NaN});
+    expect(matchAkazaPose({...frame,worldLandmarks:undefined})).toMatchObject({matches:true,matchedArm:'left'});
+  });
+  it.each([
+    [POSE_LANDMARKS.rightElbow,{x:.8,y:.3}],
+    [POSE_LANDMARKS.rightElbow,{x:.6,y:.2}],
+    [POSE_LANDMARKS.rightElbow,{x:.6,y:.25}],
+    [POSE_LANDMARKS.rightWrist,{x:.8,y:.6}],
+  ] as const)('rejects charging geometry outside the below/vertical/near-elbow rule (%i)', (index,patch) => {
+    expect(matchAkazaPose(withImageJoint(createPoseFixture('left'),index,patch))).toMatchObject({tracking:'usable',matches:false});
+  });
+  it.each([POSE_LANDMARKS.rightElbow,POSE_LANDMARKS.rightWrist])('cannot infer a confident release from missing required charging joint %i', index => {
+    expect(matchAkazaPose(withImageJoint(createPoseFixture('left'),index,{visibility:.1}))).toMatchObject({tracking:'unusable',matches:false});
+    expect(matchAkazaPose(withImageJoint(createPoseFixture('left'),index,{x:NaN}))).toMatchObject({tracking:'unusable',matches:false});
+  });
+  it('keeps charging tolerances named and independent of the original forward-arm thresholds', () => {
+    let frame=withImageJoint(createPoseFixture('left'),POSE_LANDMARKS.rightElbow,{x:.74,y:.4});
+    frame=withImageJoint(frame,POSE_LANDMARKS.rightWrist,{x:.75,y:.415});
+    expect(matchAkazaPose(frame).matches).toBe(false);
+    expect(matchAkazaPose(frame,{...DEFAULT_POSE_MATCH_CONFIG,maximumChargingUpperArmLean:2}).matches).toBe(true);
+    expect(matchAkazaPose(createPoseFixture('left'),{...DEFAULT_POSE_MATCH_CONFIG,maximumChargingWristToElbowRatio:NaN}).tracking).toBe('unusable');
+  });
   it.each(['left', 'right'] as const)('accepts the squat with a forward %s arm', (side) => {
     expect(matchAkazaPose(createPoseFixture(side))).toMatchObject({
       tracking: 'usable', matches: true, score: 1, matchedArm: side, unmetConditions: [],
     });
   });
 
-  it('does not constrain the other arm or require tracked fingers', () => {
+  it('requires a visible charging arm but does not require tracked fingers', () => {
     let frame = createPoseFixture('left');
+    frame = withImageJoint(frame, POSE_LANDMARKS.leftIndex, { visibility: 0, x: NaN });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true, matchedArm: 'left' });
     frame = withImageJoint(frame, POSE_LANDMARKS.rightElbow, { visibility: 0 });
     frame = withImageJoint(frame, POSE_LANDMARKS.rightWrist, { visibility: 0 });
     frame = withImageJoint(frame, POSE_LANDMARKS.leftIndex, { visibility: 0, x: NaN });
-    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true, matchedArm: 'left' });
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'unusable', matches: false });
   });
 
   it('rejects standing even with a forward arm', () => {
@@ -152,7 +185,7 @@ describe('reference stance matcher', () => {
   });
 
   it('accepts overlapping projected arm joints when body scale and 2D confidence remain usable', () => {
-    let frame = createPoseFixture('none');
+    let frame = createPoseFixture('left');
     frame = withImageJoint(frame, POSE_LANDMARKS.leftElbow, { x: 0.4, y: 0.25, z: NaN });
     frame = withImageJoint(frame, POSE_LANDMARKS.leftWrist, { x: 0.4, y: 0.25, z: NaN });
     frame = { ...frame, worldLandmarks: undefined };
@@ -176,7 +209,7 @@ describe('reference stance matcher', () => {
   });
 
   it.each(['left', 'right'] as const)('allows a broader bent %s arm near shoulder height beyond the old 0.7 cluster', (side) => {
-    let frame = createPoseFixture('none');
+    let frame = createPoseFixture(side);
     const shoulderX = side === 'left' ? 0.4 : 0.6;
     const direction = side === 'left' ? 1 : -1;
     const elbow = side === 'left' ? POSE_LANDMARKS.leftElbow : POSE_LANDMARKS.rightElbow;
@@ -196,7 +229,11 @@ describe('reference stance matcher', () => {
   });
 
   it('rejects hanging and overhead wrists through the broad height band, even inside the larger cluster', () => {
-    const hanging = createPoseFixture('none');
+    let hanging = withImageJoint(createPoseFixture('left'), POSE_LANDMARKS.leftElbow, { x: .37, y: .4 });
+    hanging = withImageJoint(hanging, POSE_LANDMARKS.leftWrist, { x: .36, y: .55 });
+    // Keep the opposite charging wrist outside the forward-height band to isolate this guard.
+    hanging = withImageJoint(hanging, POSE_LANDMARKS.rightElbow, { x: .63, y: .55 });
+    hanging = withImageJoint(hanging, POSE_LANDMARKS.rightWrist, { x: .64, y: .55 });
     expect(matchAkazaPose(hanging).matches).toBe(false);
     expect(matchAkazaPose(hanging, { ...DEFAULT_POSE_MATCH_CONFIG, maximumWristHeightToShoulderRatio: 1 }).matches).toBe(true);
     let overhead = withImageJoint(hanging, POSE_LANDMARKS.leftElbow, { x: 0.4, y: 0.1 });

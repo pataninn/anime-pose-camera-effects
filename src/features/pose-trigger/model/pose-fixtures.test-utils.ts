@@ -23,7 +23,7 @@ export function createPoseFixture(forwardArm: 'left' | 'right' | 'none' = 'left'
     }, { x: reaches ? worldX : worldX + outward * 0.1, y: reaches ? -0.39 : -0.1, z: reaches ? -0.3 : 0 });
     set(`${side}Wrist`, {
       x: reaches ? shoulderX + 0.02 : shoulderX + outward * 0.04,
-      y: reaches ? 0.25 : 0.55,
+      y: reaches ? 0.25 : forwardArm === 'none' ? 0.55 : 0.415,
       z: reaches ? -0.3 : 0,
       visibility: 0.95,
     }, { x: reaches ? worldX : worldX + outward * 0.15, y: reaches ? -0.4 : 0.1, z: reaches ? -0.6 : 0 });

@@ -1,4 +1,5 @@
 import type { DisplayTransform } from '@/shared/lib/display-transform';
+import { createMaskHalo } from './mask-halo';
 
 export interface OwnedMaskedFrame {
   readonly sessionId: number; readonly generation: number; readonly frameId: number;
@@ -22,10 +23,12 @@ export function validMaskedFrame(packet: OwnedMaskedFrame, transform: DisplayTra
 /** Fixed alpha/cutout scratch surfaces; packet images are borrowed and never disposed here. */
 export function createPersonCompositor(document: Document) {
   const mask = document.createElement('canvas'); const person = document.createElement('canvas');
+  const halo = document.createElement('canvas'); const haloContext = halo.getContext('2d'); const haloGenerator = createMaskHalo();
   const maskContext = mask.getContext('2d'); const personContext = person.getContext('2d');
   let previous: OwnedMaskedFrame | null = null;
   let rgba: ImageData | null = null;
-  function clear() { previous = null; rgba = null; mask.width = 0; mask.height = 0; person.width = 0; person.height = 0; }
+  let haloPixels: ImageData | null = null;
+  function clear() { previous = null; rgba = null; haloPixels = null; haloGenerator.clear(); halo.width = 0; halo.height = 0; mask.width = 0; mask.height = 0; person.width = 0; person.height = 0; }
   function mapped(context: CanvasRenderingContext2D, image: CanvasImageSource, transform: DisplayTransform) {
     context.save();
     if (transform.mirrored) { context.translate(transform.displayWidthPx, 0); context.scale(-1, 1); }
@@ -46,9 +49,21 @@ export function createPersonCompositor(document: Document) {
     personContext.clearRect(0, 0, person.width, person.height);
     personContext.globalCompositeOperation = 'source-over'; personContext.drawImage(packet.image, 0, 0, person.width, person.height);
     personContext.globalCompositeOperation = 'destination-in'; personContext.drawImage(mask, 0, 0, person.width, person.height);
-    personContext.globalCompositeOperation = 'source-over'; previous = packet; return true;
+    personContext.globalCompositeOperation = 'source-over';
+    const glow = haloGenerator.generate(packet.alpha, packet.maskWidthPx, packet.maskHeightPx);
+    if (glow && haloContext) {
+      if (!haloPixels || halo.width !== glow.width || halo.height !== glow.height) {
+        halo.width = glow.width; halo.height = glow.height; haloPixels = haloContext.createImageData(glow.width, glow.height);
+      }
+      haloPixels.data.set(glow.rgba); haloContext.putImageData(haloPixels, 0, 0);
+    } else { halo.width = 0; halo.height = 0; haloPixels = null; }
+    previous = packet; return true;
     } catch { personContext.globalCompositeOperation = 'source-over'; clear(); return false; }
   }
   return { prepare, base: (context: CanvasRenderingContext2D, packet: OwnedMaskedFrame, transform: DisplayTransform) => mapped(context, packet.image, transform),
+    outline(context: CanvasRenderingContext2D, transform: DisplayTransform, opacity: number) {
+      if (!halo.width || !halo.height) return;
+      context.save(); context.globalAlpha = opacity; mapped(context, halo, transform); context.restore();
+    },
     person: (context: CanvasRenderingContext2D, transform: DisplayTransform) => mapped(context, person, transform), clear, dispose: clear };
 }

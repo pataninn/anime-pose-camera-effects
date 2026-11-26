@@ -6,7 +6,7 @@ import { createAfterglowRenderer } from './renderer';
 import type { OwnedMaskedFrame } from '@/shared/lib/masked-frame';
 
 const draw = vi.hoisted(() => vi.fn());
-const composite = vi.hoisted(() => ({ prepare:vi.fn(()=>true),base:vi.fn(),person:vi.fn(),clear:vi.fn(),dispose:vi.fn() }));
+const composite = vi.hoisted(() => ({ prepare:vi.fn(()=>true),base:vi.fn(),outline:vi.fn(),person:vi.fn(),clear:vi.fn(),dispose:vi.fn() }));
 vi.mock('@/shared/lib/masked-frame',async (importOriginal) => ({...await importOriginal<typeof import('@/shared/lib/masked-frame')>(),createPersonCompositor:()=>composite}));
 vi.mock('../lib/draw-afterglow', () => ({ drawAfterglow: draw, prepareAfterglow: vi.fn() }));
 function packet(time: number) {
@@ -42,6 +42,7 @@ describe('sustained aura renderer', () => {
     expect(draw.mock.calls.map(call=>call[3])).toEqual(['rear','front']);
     expect(composite.base.mock.invocationCallOrder.at(-1)).toBeLessThan(draw.mock.invocationCallOrder[0]);
     expect(draw.mock.invocationCallOrder[0]).toBeLessThan(composite.person.mock.invocationCallOrder.at(-1)!);
+    expect(composite.outline.mock.invocationCallOrder.at(-1)).toBeLessThan(composite.person.mock.invocationCallOrder.at(-1)!);
     expect(composite.person.mock.invocationCallOrder.at(-1)).toBeLessThan(draw.mock.invocationCallOrder[1]);
     h.renderer.setMaskedFrame!({image:{...image,frameId:999},layout});draw.mockClear();h.tick(150,false);
     expect(draw.mock.calls).toHaveLength(1);expect(draw.mock.calls[0][3]).toBeUndefined();expect(draw.mock.calls[0][2].elapsedMs).toBe(150);

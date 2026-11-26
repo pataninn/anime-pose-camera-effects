@@ -8,7 +8,7 @@ export function createGroundedPoseFixture(time = 0): PoseFrame {
   set('nose', 0.5, 0.17); set('leftEye', 0.47, 0.15); set('rightEye', 0.53, 0.15);
   set('leftEar', 0.45, 0.17); set('rightEar', 0.55, 0.17);
   set('leftElbow', 0.43, 0.27); set('leftWrist', 0.47, 0.24);
-  set('rightElbow', 0.63, 0.36); set('rightWrist', 0.64, 0.5);
+  set('rightElbow', 0.63, 0.36); set('rightWrist', 0.64, 0.375);
   set('leftHip', 0.44, 0.55); set('rightHip', 0.64, 0.55);
   set('leftKnee', 0.28, 0.62); set('rightKnee', 0.78, 0.62);
   set('leftAnkle', 0.28, 0.74); set('rightAnkle', 0.78, 0.74);

@@ -82,10 +82,29 @@ function validConfig(config: PoseMatchConfig): boolean {
     config.minimumKneeSpreadToHipRatio, config.maximumTorsoLean, config.minimumTorsoToShoulderRatio,
     config.maximumArmClusterToShoulderRatio,
     config.maximumWristHeightToShoulderRatio,
+    config.minimumChargingElbowDropToShoulderRatio, config.maximumChargingUpperArmLean, config.maximumChargingWristToElbowRatio,
   ];
   return values.every((value) => Number.isFinite(value) && value >= 0) &&
     config.minimumVisibility <= 1 && config.maximumThighSlope <= 1 &&
     config.maximumArmClusterToShoulderRatio > 0;
+}
+
+function checkChargingArm(frame: PoseFrame, side: ArmSide, shoulderWidth: number, config: PoseMatchConfig): ArmResult {
+  const shoulder = usableLandmark(frame, side === 'left' ? POSE_LANDMARKS.leftShoulder : POSE_LANDMARKS.rightShoulder, config);
+  const elbow = usableLandmark(frame, side === 'left' ? POSE_LANDMARKS.leftElbow : POSE_LANDMARKS.rightElbow, config);
+  const wrist = usableLandmark(frame, side === 'left' ? POSE_LANDMARKS.leftWrist : POSE_LANDMARKS.rightWrist, config);
+  if (!shoulder || !elbow || !wrist) return { usable:false, matches:false, unmetConditions:[] };
+  const shoulderPx = toImagePoint(shoulder, frame); const elbowPx = toImagePoint(elbow, frame); const wristPx = toImagePoint(wrist, frame);
+  if (!shoulderPx || !elbowPx || !wristPx) return { usable:false,matches:false,unmetConditions:[] };
+  const drop = elbowPx.y - shoulderPx.y; const wristGap = distance2D(wristPx, elbowPx);
+  if (wristGap === null) return { usable:false,matches:false,unmetConditions:[] };
+  const unmetConditions:string[] = [];
+  if (drop <= 0 || drop / shoulderWidth < config.minimumChargingElbowDropToShoulderRatio
+    || Math.abs(elbowPx.x - shoulderPx.x) / drop > config.maximumChargingUpperArmLean) {
+    unmetConditions.push('Keep your other elbow below its shoulder, with the upper arm roughly vertical.');
+  }
+  if (wristGap / shoulderWidth > config.maximumChargingWristToElbowRatio) unmetConditions.push('Bring your other wrist close to its elbow in the camera view.');
+  return { usable:true,matches:unmetConditions.length === 0,unmetConditions };
 }
 
 /** Reference-based body-position heuristic; does not recognize palms or finger shapes. */
@@ -147,14 +166,16 @@ export function matchAkazaPose(frame: PoseFrame, config = DEFAULT_POSE_MATCH_CON
 
   const leftArm = checkArm(frame, 'left', shoulderWidth, config);
   const rightArm = checkArm(frame, 'right', shoulderWidth, config);
-  const matchedArm = leftArm.matches ? 'left' : rightArm.matches ? 'right' : null;
+  const leftCharge = checkChargingArm(frame, 'left', shoulderWidth, config);
+  const rightCharge = checkChargingArm(frame, 'right', shoulderWidth, config);
+  const matchedArm = leftArm.matches && rightCharge.matches ? 'left' : rightArm.matches && leftCharge.matches ? 'right' : null;
   // An occluded arm during a valid squat cannot prove the pose was released.
-  if (!matchedArm && unmetConditions.length === 0 && (!leftArm.usable || !rightArm.usable)) {
-    return unusable('Keep your reaching arm clearly in view.');
+  if (!matchedArm && unmetConditions.length === 0 && (!leftArm.usable || !rightArm.usable || !leftCharge.usable || !rightCharge.usable)) {
+    return unusable('Keep both arms clearly in view.');
   }
   if (!matchedArm) {
-    const candidate = leftArm.usable && (!rightArm.usable || leftArm.unmetConditions.length <= rightArm.unmetConditions.length)
-      ? leftArm : rightArm;
+    const candidate = leftArm.matches ? rightCharge : rightArm.matches ? leftCharge
+      : leftArm.usable && (!rightArm.usable || leftArm.unmetConditions.length <= rightArm.unmetConditions.length) ? leftArm : rightArm;
     unmetConditions.push(...(candidate.usable ? candidate.unmetConditions : ['Keep your reaching arm clearly in view.']));
   }
   const matches = unmetConditions.length === 0 && matchedArm !== null;

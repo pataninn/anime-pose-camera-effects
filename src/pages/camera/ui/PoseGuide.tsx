@@ -10,7 +10,7 @@ export function PoseGuide() {
       <ol className="guide-steps">
         <li><span className="step-number">01</span><div><h3>Step back</h3><p>Keep your shoulders, hips, knees, and both feet in view.</p></div></li>
         <li><span className="step-number">02</span><div><h3>Find the squat</h3><p>Feet apart. A comfortable half-squat is enough.</p></div></li>
-        <li><span className="step-number">03</span><div><h3>Reach forward</h3><p>Reach either arm toward the camera. A relaxed bend is fine. Hold for 0.5 seconds.</p></div></li>
+        <li><span className="step-number">03</span><div><h3>Reach and charge</h3><p>Reach either arm toward the camera. Keep the other upper arm roughly vertical, elbow below shoulder, and wrist near elbow. Hold for 0.5 seconds.</p></div></li>
       </ol>
       <p className="guide-note">We check your arm position, not your fingers.</p>
       <p className="guide-note">Person masking places the glow behind you when available. Turn it off for simpler effects.</p>
