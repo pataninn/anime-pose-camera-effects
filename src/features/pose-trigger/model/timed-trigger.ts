@@ -1,4 +1,4 @@
-import type { Point2D, PoseFrame } from '@/entities/pose';
+import type { PoseFrame } from '@/entities/pose';
 import type { PoseMatchResult } from './match-akaza-pose';
 
 export interface TriggerConfig {
@@ -29,7 +29,6 @@ export interface PoseTriggerEvent {
   readonly sessionId: number;
   readonly frameId: number;
   readonly timestampMs: number;
-  readonly anchor: Point2D;
 }
 export interface TriggerInput {
   readonly sessionId: number;
@@ -89,7 +88,7 @@ export function updateTimedTrigger(previous: TriggerState, input: TriggerInput, 
   if (state.holdStartedAtMs === null && newFrame) state = { ...state, phase: 'holding', holdStartedAtMs: frame.timestampMs };
   const progress = state.holdStartedAtMs === null ? 0 : Math.min(1, Math.max(0, (nowMs - state.holdStartedAtMs) / config.holdMs));
   if (newFrame && state.holdStartedAtMs !== null && frame.timestampMs - state.holdStartedAtMs >= config.holdMs && match?.tracking === 'usable') {
-    const event: PoseTriggerEvent = { sessionId, frameId: frame.frameId, timestampMs: nowMs, anchor: { ...match.anchor } };
+    const event: PoseTriggerEvent = { sessionId, frameId: frame.frameId, timestampMs: nowMs };
     state = { ...state, phase: 'playing', holdStartedAtMs: null, triggeredAtMs: nowMs, visualEndedAtMs: null, released: false };
     observed();
     return { state, event, progress: 1 };

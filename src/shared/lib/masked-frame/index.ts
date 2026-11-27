@@ -1,5 +1,7 @@
 import type { DisplayTransform } from '@/shared/lib/display-transform';
 import { createMaskHalo } from './mask-halo';
+import { CAPTURE_WIDTH_ALIGNMENT, MAX_CAPTURE_HEIGHT, MAX_CAPTURE_WIDTH, MAX_MASK_SIDE } from './limits';
+export { CAPTURE_WIDTH_ALIGNMENT, MAX_CAPTURE_HEIGHT, MAX_CAPTURE_WIDTH, MAX_MASK_SIDE } from './limits';
 
 export interface OwnedMaskedFrame {
   readonly sessionId: number; readonly generation: number; readonly frameId: number;
@@ -16,9 +18,9 @@ export function validMaskedFrame(packet: OwnedMaskedFrame, transform: DisplayTra
     && Number.isFinite(packet.timestampMs) && packet.timestampMs <= nowMs && nowMs - packet.timestampMs <= 200
     && packet.sourceWidthPx === transform.sourceWidthPx && packet.sourceHeightPx === transform.sourceHeightPx
     && [packet.captureWidthPx, packet.captureHeightPx, packet.maskWidthPx, packet.maskHeightPx].every(value => Number.isInteger(value) && value > 0)
-    && packet.captureWidthPx <= 960 && packet.captureHeightPx <= 540
-    && Math.abs(packet.captureWidthPx * packet.sourceHeightPx - packet.captureHeightPx * packet.sourceWidthPx) <= packet.sourceWidthPx + 4 * packet.sourceHeightPx
-    && packet.maskWidthPx <= 1024 && packet.maskHeightPx <= 1024 && packet.alpha.length === packet.maskWidthPx * packet.maskHeightPx;
+    && packet.captureWidthPx <= MAX_CAPTURE_WIDTH && packet.captureHeightPx <= MAX_CAPTURE_HEIGHT
+    && Math.abs(packet.captureWidthPx * packet.sourceHeightPx - packet.captureHeightPx * packet.sourceWidthPx) <= packet.sourceWidthPx + CAPTURE_WIDTH_ALIGNMENT * packet.sourceHeightPx
+    && packet.maskWidthPx <= MAX_MASK_SIDE && packet.maskHeightPx <= MAX_MASK_SIDE && packet.alpha.length === packet.maskWidthPx * packet.maskHeightPx;
 }
 /** Fixed alpha/cutout scratch surfaces; packet images are borrowed and never disposed here. */
 export function createPersonCompositor(document: Document) {

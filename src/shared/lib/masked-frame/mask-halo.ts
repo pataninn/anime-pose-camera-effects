@@ -7,7 +7,7 @@ export function createMaskHalo() {
   let rgba = new Uint8ClampedArray(0);
   return {
     generate(alpha: Uint8ClampedArray, sourceWidth: number, sourceHeight: number) {
-      if (![sourceWidth, sourceHeight].every(value => Number.isInteger(value) && value > 0 && value <= 1024)
+      if (![sourceWidth, sourceHeight].every(value => Number.isInteger(value) && value > 0 && value <= MAX_MASK_SIDE)
         || alpha.length !== sourceWidth * sourceHeight) return null;
       const scale = Math.min(1, MAX_HALO_SIDE_PX / Math.max(sourceWidth, sourceHeight));
       const width = Math.max(1, Math.round(sourceWidth * scale)); const height = Math.max(1, Math.round(sourceHeight * scale));
@@ -48,3 +48,4 @@ export function createMaskHalo() {
     clear() { distance = new Float32Array(0); rgba = new Uint8ClampedArray(0); },
   };
 }
+import { MAX_MASK_SIDE } from './limits';

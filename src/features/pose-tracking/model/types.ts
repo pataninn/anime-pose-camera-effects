@@ -1,4 +1,4 @@
-import type { Landmark, WorldLandmark } from '@/entities/pose';
+import type { Landmark } from '@/entities/pose';
 import type { PoseFrame } from '@/entities/pose';
 import type { OwnedMaskedFrame } from '@/shared/lib/masked-frame';
 export interface TrackedMaskedFrame { readonly frame: PoseFrame; readonly image: OwnedMaskedFrame }
@@ -12,7 +12,6 @@ export type TrackingState =
 
 export interface PoseObservation {
   readonly landmarks: readonly Landmark[];
-  readonly worldLandmarks?: readonly WorldLandmark[];
   readonly mask?: OwnedAlpha;
 }
 

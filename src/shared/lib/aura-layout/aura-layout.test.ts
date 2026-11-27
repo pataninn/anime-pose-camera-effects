@@ -11,11 +11,9 @@ describe('grounded aura projection', () => {
     const transform = createDisplayTransform({ sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 360, fit: 'contain', mirrored: false })!;
     const result = projectAuraLayout(layout, transform)!;
     expect(result.auraWidth).toBe(result.radius);
-    expect(result.crownTop).toBeCloseTo(0.12 * 360);
     const bottom = result.ground.y + result.radiusY;
-    const baselineTop = result.crownTop - result.estimatedHeadHeightPx;
+    const baselineTop = .12 * 360 - (.25 - .12) * 360 * .8;
     expect(result.headTop).toBeCloseTo(bottom - (bottom - baselineTop) * 1.5);
-    expect(result.estimatedHeadHeightPx).toBeCloseTo((.25 - .12) * 360 * .8);
     expect(result.headTop + result.auraHeight).toBeCloseTo(result.ground.y + result.radiusY);
     const lower = projectAuraLayout({ ...layout, headCrown: { x: 0.5, y: 0.2 } }, transform)!;
     expect(lower.headTop).toBeGreaterThanOrEqual(result.headTop);
@@ -23,14 +21,14 @@ describe('grounded aura projection', () => {
     expect(lower.radius).toBe(result.radius);
     const clipped = projectAuraLayout({ ...layout, headCrown: { x: .5, y: .01 } }, transform)!;
     expect(clipped.headTop).toBeLessThan(0);
-    expect(clipped.estimatedHeadHeightPx).toBeLessThanOrEqual(.2 * 640 * .65);
+    expect(Number.isFinite(clipped.auraHeight)).toBe(true);
     for (const y of [NaN, -5, 0.3]) expect(projectAuraLayout({ ...layout, headCrown: { x: .5, y } }, transform)).toBeNull();
   });
   it('applies the multiplier to the entire height rather than only the head clearance', () => {
     const transform = createDisplayTransform({ sourceWidthPx:1280, sourceHeightPx:720, displayWidthPx:640, displayHeightPx:360, fit:'contain', mirrored:false })!;
     const compact = { ...layout, leftShoulder:{x:.47,y:.7}, rightShoulder:{x:.53,y:.7}, hipCenter:{x:.5,y:.8}, headCrown:{x:.5,y:.65}, groundCenter:{x:.5,y:.95} };
     const projected = projectAuraLayout(compact, transform)!;
-    const baselineHeight = projected.ground.y + projected.radiusY - (projected.crownTop - projected.estimatedHeadHeightPx);
+    const baselineHeight = projected.ground.y + projected.radiusY - (.65 * 360 - (.7 - .65) * 360 * .8);
     expect(projected.headTop).toBeGreaterThan(0);
     expect(projected.auraHeight).toBeCloseTo(baselineHeight * 1.5);
     expect(projected.auraWidth).toBe(projected.radius);
@@ -50,7 +48,7 @@ describe('grounded aura projection', () => {
     const result = projectAuraLayout(layout, transform)!;
     expect(result.ground).toEqual({ x: 320, y: 342 });
     expect(result.ground.y + result.radiusY).toBeGreaterThan(360);
-    expect(result.torso.y).toBeLessThan(result.ground.y - 100);
+    expect(result.headTop).toBeLessThan(result.ground.y - 100);
   });
   it('uses shared letterbox/mirror mapping and scales with a viewport resize', () => {
     const base = { sourceWidthPx: 1280, sourceHeightPx: 720, displayWidthPx: 640, displayHeightPx: 640, fit: 'contain' as const, mirrored: true };

@@ -2,8 +2,8 @@ import { POSE_LANDMARKS, type Landmark, type PoseFrame } from '../model/types';
 
 /** Synthetic full-body geometry, including actual lower-leg/sole locations, for controlled checks. */
 export function createGroundedPoseFixture(time = 0): PoseFrame {
-  const landmarks: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 }));
-  const set = (name: keyof typeof POSE_LANDMARKS, x: number, y: number) => { landmarks[POSE_LANDMARKS[name]] = { x, y, z: 0, visibility: 0.95 }; };
+  const landmarks: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.95 }));
+  const set = (name: keyof typeof POSE_LANDMARKS, x: number, y: number) => { landmarks[POSE_LANDMARKS[name]] = { x, y, visibility: 0.95 }; };
   set('leftShoulder', 0.4, 0.22); set('rightShoulder', 0.6, 0.22);
   set('nose', 0.5, 0.17); set('leftEye', 0.47, 0.15); set('rightEye', 0.53, 0.15);
   set('leftEar', 0.45, 0.17); set('rightEar', 0.55, 0.17);

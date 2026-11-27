@@ -1,7 +1,4 @@
-export const MAX_CAPTURE_WIDTH = 960;
-export const MAX_CAPTURE_HEIGHT = 540;
-// Pinned CPU mask readback aborted at width810 in native smoke; width808 works.
-export const CAPTURE_WIDTH_ALIGNMENT = 4;
+import { CAPTURE_WIDTH_ALIGNMENT, MAX_CAPTURE_HEIGHT, MAX_CAPTURE_WIDTH } from '@/shared/lib/masked-frame';
 /** Two leases: published immutable image and one work image. Never overwrite a leased surface. */
 export function createCapturePool(document: Document) {
   const slots = Array.from({ length: 2 }, () => ({ canvas: document.createElement('canvas'), leased: false, alpha: undefined as Uint8ClampedArray | undefined }));

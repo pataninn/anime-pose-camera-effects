@@ -8,7 +8,7 @@ vi.mock('@/features/afterglow-effect', () => ({
   createAfterglowRenderer: () => ({ startLive: vi.fn(), updateLayout: vi.fn(), release: vi.fn(), preview: vi.fn(() => true), clear: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
 }));
 
-describe('application foundation', () => {
+describe('camera application', () => {
   it('lets keyboard users choose simpler effects independently of Effects before starting a camera', async () => {
     const user=userEvent.setup();render(<App />);
     const masking=screen.getByRole('checkbox',{name:'Person masking'});
@@ -20,12 +20,6 @@ describe('application foundation', () => {
     expect(screen.getByText('Person masking places the glow behind you when your camera is on.')).toBeVisible();
     expect(screen.getByRole('button',{name:'Start camera'})).toBeDisabled();
   });
-  it('mounts the app through its configured source alias', () => {
-    render(<App />);
-    expect(screen.getByRole('heading', { name: 'Blue Silver Afterglow', level: 1 })).toBeVisible();
-    expect(screen.getByRole('main')).toBeInTheDocument();
-  });
-
   it('lets users disable effects without an active camera session', async () => {
     const user = userEvent.setup();
     render(<App />);

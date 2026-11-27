@@ -39,7 +39,7 @@ function setup() {
     if (!result.usable) throw new Error('Invalid fixture');
     layoutRef.current = result.packet;
     maskedFrameRef.current={frame,image:{sessionId:1,generation:1,frameId:frame.frameId,timestampMs:frame.timestampMs,mediaTimeMs:0,sourceWidthPx:1280,sourceHeightPx:720,captureWidthPx:960,captureHeightPx:540,maskWidthPx:2,maskHeightPx:2,alpha:new Uint8ClampedArray([0,255,255,0]),image:canvas,disposed:false,dispose:vi.fn()}};
-    return { sessionId: 1, frameId: result.packet.frameId, timestampMs: result.packet.timestampMs, anchor: { x: .4, y: .3 } };
+    return { sessionId: 1, frameId: result.packet.frameId, timestampMs: result.packet.timestampMs };
   }
   return { ...view, detected, layoutRef, onInterrupt, callbacks, props: initialProps, tick: () => act(() => { const pending = [...callbacks.values()]; callbacks.clear(); pending.forEach((callback) => callback(performance.now())); }) };
 }

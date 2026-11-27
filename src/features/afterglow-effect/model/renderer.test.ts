@@ -55,9 +55,8 @@ describe('sustained aura renderer', () => {
     h.renderer.updateLayout({ ...next, layout: { ...next.layout, headCrown: { x: .5, y: .18 } } });
     h.tick(150, false);
     const projection = draw.mock.calls.at(-1)![1];
-    expect(projection.crownTop).toBeCloseTo(.18 * 360);
     const bottom = projection.ground.y + projection.radiusY;
-    expect(projection.headTop).toBeCloseTo(bottom - (bottom - (.18 * 360 - projection.estimatedHeadHeightPx)) * 1.5);
+    expect(projection.headTop).toBeCloseTo(bottom - (bottom - (.18 * 360 - .2 * 640 * .2)) * 1.5);
     expect(draw.mock.calls.at(-1)![2].elapsedMs).toBe(150);
     h.renderer.dispose();
   });
@@ -78,7 +77,7 @@ describe('sustained aura renderer', () => {
     const [ , layout, sample] = draw.mock.calls.at(-1)!;
     expect(layout.ground.x).toBeCloseTo((1 - 0.53) * 640);
     expect(layout.ground.y).toBeCloseTo(0.78 * 360);
-    expect(layout.torso.y).toBeLessThan(layout.ground.y - 100);
+    expect(layout.headTop).toBeLessThan(layout.ground.y - 100);
     expect(sample.opacity).toBeGreaterThan(0.85);
     expect(sample.elapsedMs).toBe(5000);
     expect(h.callbacks.size).toBe(1);

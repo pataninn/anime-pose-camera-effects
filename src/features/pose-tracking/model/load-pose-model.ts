@@ -1,5 +1,6 @@
 import type { MPMask, PoseLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { OwnedAlpha, PoseModel, PoseObservation } from './types';
+import { MAX_MASK_SIDE } from '@/shared/lib/masked-frame';
 
 const BASE = import.meta.env.BASE_URL;
 const WASM_PATH = `${BASE}mediapipe/0.10.32/wasm`;
@@ -11,14 +12,13 @@ function assertActive(signal: AbortSignal): void {
 
 function copyObservation(result: PoseLandmarkerResult): PoseObservation {
   return {
-    landmarks: (result.landmarks[0] ?? []).map(({ x, y, z, visibility }) => ({ x, y, z, visibility })),
-    worldLandmarks: (result.worldLandmarks[0] ?? []).map(({ x, y, z, visibility }) => ({ x, y, z, visibility })),
+    landmarks: (result.landmarks[0] ?? []).map(({ x, y, visibility }) => ({ x, y, visibility })),
   };
 }
 
-export function copyOwnedAlpha(mask: MPMask, reuse?: Uint8ClampedArray): OwnedAlpha | undefined {
+function copyOwnedAlpha(mask: MPMask, reuse?: Uint8ClampedArray): OwnedAlpha | undefined {
   const { width, height } = mask;
-  if (![width, height].every(value => Number.isInteger(value) && value > 0 && value <= 1024)) return undefined;
+  if (![width, height].every(value => Number.isInteger(value) && value > 0 && value <= MAX_MASK_SIDE)) return undefined;
   const values = mask.getAsFloat32Array(); if (values.length !== width * height) return undefined;
   const alpha = reuse?.length === values.length ? reuse : new Uint8ClampedArray(values.length);
   let foreground = false;

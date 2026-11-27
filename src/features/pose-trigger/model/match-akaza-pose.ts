@@ -25,7 +25,6 @@ export type PoseMatchResult =
     readonly score: number;
     readonly matchedArm: ArmSide | null;
     readonly unmetConditions: readonly string[];
-    readonly anchor: Point2D;
   };
 
 interface ArmResult {
@@ -42,7 +41,7 @@ function unusable(reason: string): PoseMatchResult {
 
 function usableLandmark(frame: PoseFrame, index: number, config: PoseMatchConfig): Landmark | null {
   const landmark = frame.landmarks[index];
-  // This matcher is deliberately 2D: estimated image/world z does not gate usability.
+  // This matcher is deliberately 2D: optional native depth does not gate usability.
   if (!landmark || ![landmark.x, landmark.y, landmark.visibility].every(Number.isFinite)
     || landmark.visibility < config.minimumVisibility || landmark.visibility > 1) return null;
   if (landmark.presence !== undefined && (!Number.isFinite(landmark.presence)
@@ -50,19 +49,26 @@ function usableLandmark(frame: PoseFrame, index: number, config: PoseMatchConfig
   return landmark;
 }
 
-function checkArm(frame: PoseFrame, side: ArmSide, shoulderWidth: number, config: PoseMatchConfig): ArmResult {
+type ArmPoints = readonly [shoulder: Point2D, elbow: Point2D, wrist: Point2D];
+
+function readArmPoints(frame: PoseFrame, side: ArmSide, config: PoseMatchConfig): ArmPoints | null {
   const indices = side === 'left'
     ? [POSE_LANDMARKS.leftShoulder, POSE_LANDMARKS.leftElbow, POSE_LANDMARKS.leftWrist] as const
     : [POSE_LANDMARKS.rightShoulder, POSE_LANDMARKS.rightElbow, POSE_LANDMARKS.rightWrist] as const;
   const shoulder = usableLandmark(frame, indices[0], config);
   const elbow = usableLandmark(frame, indices[1], config);
   const wrist = usableLandmark(frame, indices[2], config);
-  if (!shoulder || !elbow || !wrist) return { usable: false, matches: false, unmetConditions: [] };
+  if (!shoulder || !elbow || !wrist) return null;
 
   const shoulderPx = toImagePoint(shoulder, frame);
   const elbowPx = toImagePoint(elbow, frame);
   const wristPx = toImagePoint(wrist, frame);
-  if (!shoulderPx || !elbowPx || !wristPx) return { usable: false, matches: false, unmetConditions: [] };
+  return shoulderPx && elbowPx && wristPx ? [shoulderPx, elbowPx, wristPx] : null;
+}
+
+function checkArm(points: ArmPoints | null, shoulderWidth: number, config: PoseMatchConfig): ArmResult {
+  if (!points) return { usable: false, matches: false, unmetConditions: [] };
+  const [shoulderPx, elbowPx, wristPx] = points;
   const distances = [distance2D(shoulderPx, elbowPx), distance2D(elbowPx, wristPx), distance2D(shoulderPx, wristPx)];
   if (distances.some((distance) => distance === null)) return { usable: false, matches: false, unmetConditions: [] };
   const maximumDistance = Math.max(...distances.filter((distance): distance is number => distance !== null));
@@ -89,22 +95,21 @@ function validConfig(config: PoseMatchConfig): boolean {
     config.maximumArmClusterToShoulderRatio > 0;
 }
 
-function checkChargingArm(frame: PoseFrame, side: ArmSide, shoulderWidth: number, config: PoseMatchConfig): ArmResult {
-  const shoulder = usableLandmark(frame, side === 'left' ? POSE_LANDMARKS.leftShoulder : POSE_LANDMARKS.rightShoulder, config);
-  const elbow = usableLandmark(frame, side === 'left' ? POSE_LANDMARKS.leftElbow : POSE_LANDMARKS.rightElbow, config);
-  const wrist = usableLandmark(frame, side === 'left' ? POSE_LANDMARKS.leftWrist : POSE_LANDMARKS.rightWrist, config);
-  if (!shoulder || !elbow || !wrist) return { usable:false, matches:false, unmetConditions:[] };
-  const shoulderPx = toImagePoint(shoulder, frame); const elbowPx = toImagePoint(elbow, frame); const wristPx = toImagePoint(wrist, frame);
-  if (!shoulderPx || !elbowPx || !wristPx) return { usable:false,matches:false,unmetConditions:[] };
-  const drop = elbowPx.y - shoulderPx.y; const wristGap = distance2D(wristPx, elbowPx);
-  if (wristGap === null) return { usable:false,matches:false,unmetConditions:[] };
-  const unmetConditions:string[] = [];
+function checkChargingArm(points: ArmPoints | null, shoulderWidth: number, config: PoseMatchConfig): ArmResult {
+  if (!points) return { usable: false, matches: false, unmetConditions: [] };
+  const [shoulderPx, elbowPx, wristPx] = points;
+  const drop = elbowPx.y - shoulderPx.y;
+  const wristGap = distance2D(wristPx, elbowPx);
+  if (wristGap === null) return { usable: false, matches: false, unmetConditions: [] };
+  const unmetConditions: string[] = [];
   if (drop <= 0 || drop / shoulderWidth < config.minimumChargingElbowDropToShoulderRatio
     || Math.abs(elbowPx.x - shoulderPx.x) / drop > config.maximumChargingUpperArmLean) {
     unmetConditions.push('Keep your other elbow below its shoulder, with the upper arm roughly vertical.');
   }
-  if (wristGap / shoulderWidth > config.maximumChargingWristToElbowRatio) unmetConditions.push('Bring your other wrist close to its elbow in the camera view.');
-  return { usable:true,matches:unmetConditions.length === 0,unmetConditions };
+  if (wristGap / shoulderWidth > config.maximumChargingWristToElbowRatio) {
+    unmetConditions.push('Bring your other wrist close to its elbow in the camera view.');
+  }
+  return { usable: true, matches: unmetConditions.length === 0, unmetConditions };
 }
 
 /** Reference-based body-position heuristic; does not recognize palms or finger shapes. */
@@ -142,11 +147,10 @@ export function matchAkazaPose(frame: PoseFrame, config = DEFAULT_POSE_MATCH_CON
   const rightThigh = distance2D(rightHipPx, rightKneePx);
   const shoulderCenter = midpoint2D(leftShoulderPx, rightShoulderPx);
   const hipCenter = midpoint2D(leftHipPx, rightHipPx);
-  const anchor = midpoint2D(leftShoulder, rightShoulder);
   if (
     shoulderWidth === null || hipWidth === null || kneeWidth === null || leftThigh === null || rightThigh === null ||
     shoulderWidth < MIN_BODY_LENGTH || hipWidth < MIN_BODY_LENGTH ||
-    leftThigh < MIN_BODY_LENGTH || rightThigh < MIN_BODY_LENGTH || !shoulderCenter || !hipCenter || !anchor
+    leftThigh < MIN_BODY_LENGTH || rightThigh < MIN_BODY_LENGTH || !shoulderCenter || !hipCenter
   ) return unusable('Face the camera and keep your body clearly in view.');
 
   const unmetConditions: string[] = [];
@@ -164,10 +168,12 @@ export function matchAkazaPose(frame: PoseFrame, config = DEFAULT_POSE_MATCH_CON
     Math.abs(shoulderCenter.x - hipCenter.x) / Math.max(torsoRise, MIN_BODY_LENGTH) > config.maximumTorsoLean
   ) unmetConditions.push('Keep your torso upright and face the camera.');
 
-  const leftArm = checkArm(frame, 'left', shoulderWidth, config);
-  const rightArm = checkArm(frame, 'right', shoulderWidth, config);
-  const leftCharge = checkChargingArm(frame, 'left', shoulderWidth, config);
-  const rightCharge = checkChargingArm(frame, 'right', shoulderWidth, config);
+  const leftPoints = readArmPoints(frame, 'left', config);
+  const rightPoints = readArmPoints(frame, 'right', config);
+  const leftArm = checkArm(leftPoints, shoulderWidth, config);
+  const rightArm = checkArm(rightPoints, shoulderWidth, config);
+  const leftCharge = checkChargingArm(leftPoints, shoulderWidth, config);
+  const rightCharge = checkChargingArm(rightPoints, shoulderWidth, config);
   const matchedArm = leftArm.matches && rightCharge.matches ? 'left' : rightArm.matches && leftCharge.matches ? 'right' : null;
   // An occluded arm during a valid squat cannot prove the pose was released.
   if (!matchedArm && unmetConditions.length === 0 && (!leftArm.usable || !rightArm.usable || !leftCharge.usable || !rightCharge.usable)) {
@@ -185,6 +191,5 @@ export function matchAkazaPose(frame: PoseFrame, config = DEFAULT_POSE_MATCH_CON
     score: matches ? 1 : Math.max(0, 0.6 - unmetConditions.length * 0.1),
     matchedArm: matches ? matchedArm : null,
     unmetConditions,
-    anchor,
   };
 }

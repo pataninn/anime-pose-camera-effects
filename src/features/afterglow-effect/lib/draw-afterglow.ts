@@ -35,7 +35,7 @@ export function prepareAfterglow(context: CanvasRenderingContext2D): void {
   // Force lazy rasterization during setup rather than stalling the first held frame.
   ink.getImageData(0, 0, 1, 1);
   glyphTextures.set(context, texture);
-  for (const color of ['rgba(35,145,239,0.35)', 'rgba(39,126,232,0.28)', 'rgba(63,184,255,0.22)', 'rgba(157,233,255,0.2)', 'rgba(63,184,255,0.18)']) glowTexture(context, color);
+  for (const color of ['rgba(35,145,239,0.35)', 'rgba(39,126,232,0.28)', 'rgba(63,184,255,0.22)', 'rgba(63,184,255,0.18)']) glowTexture(context, color);
 }
 
 function softEllipse(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, color: string, opacity: number): void {

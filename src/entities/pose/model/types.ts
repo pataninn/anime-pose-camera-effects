@@ -3,19 +3,11 @@ export interface Point2D {
   readonly y: number;
 }
 
-export interface Point3D extends Point2D {
-  readonly z: number;
-}
-
-/** Image-space x/y are normalized; z is estimated depth, not a measured distance. */
-export interface Landmark extends Point3D {
+/** Normalized image-space coordinates. Optional native depth is accepted but unused. */
+export interface Landmark extends Point2D {
+  readonly z?: number;
   readonly visibility: number;
   readonly presence?: number;
-}
-
-/** Estimated world-space coordinates must not be mixed with normalized image units. */
-export interface WorldLandmark extends Point3D {
-  readonly visibility?: number;
 }
 
 export interface SourceSize {
@@ -29,7 +21,6 @@ export interface PoseFrame extends SourceSize {
   readonly frameId: number;
   readonly timestampMs: number;
   readonly landmarks: readonly Landmark[];
-  readonly worldLandmarks?: readonly WorldLandmark[];
 }
 
 /** Anatomical left/right labels never change when a preview is mirrored. */

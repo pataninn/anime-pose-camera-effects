@@ -24,12 +24,9 @@ export interface ProjectedAura {
   readonly ground: DisplayPoint;
   readonly radius: number;
   readonly radiusY: number;
-  readonly torso: DisplayPoint;
   readonly auraWidth: number;
   readonly auraHeight: number;
   readonly headTop: number;
-  readonly crownTop: number;
-  readonly estimatedHeadHeightPx: number;
 }
 
 /** Visual clearance above the estimated crown, in estimated head heights. */
@@ -60,9 +57,8 @@ export function projectAuraLayout(layout: AuraLayout, transform: DisplayTransfor
   const headTop = bottom - (bottom - baselineTop) * AURA_HEIGHT_MULTIPLIER;
   return {
     ground, radius, radiusY,
-    torso: { x: (shoulder.x + hip.x) / 2, y: shoulder.y + torsoHeight * 0.43 },
     auraWidth: radius,
-    auraHeight: ground.y + radiusY - headTop,
-    headTop, crownTop: crown.y, estimatedHeadHeightPx,
+    auraHeight: bottom - headTop,
+    headTop,
   };
 }

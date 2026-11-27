@@ -40,8 +40,8 @@ describe('pinned pose loader', () => {
     expect(close).toHaveBeenCalledTimes(3); model.close();
   });
   it('falls back from GPU to CPU with segmentation disabled and copies callback data', async () => {
-    const points = [{ x: 0.2, y: 0.4, z: -0.3, visibility: 0.9 }];
-    const native = { close: vi.fn(), detectForVideo: vi.fn((_video, _time, callback) => callback({ landmarks: [points], worldLandmarks: [points] })) };
+    const points = [{ x: 0.2, y: 0.4, get z() { throw new Error('Unused depth was accessed'); }, visibility: 0.9 }];
+    const native = { close: vi.fn(), detectForVideo: vi.fn((_video, _time, callback) => callback({ landmarks: [points], get worldLandmarks() { throw new Error('Unused world geometry was accessed'); } })) };
     sdk.create.mockRejectedValueOnce(new Error('No GPU')).mockResolvedValueOnce(native);
     const model = await loadPoseModel(new AbortController().signal);
     expect(model.delegate).toBe('CPU');

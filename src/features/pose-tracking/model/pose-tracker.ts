@@ -81,7 +81,7 @@ export function createPoseTracker({
         try {
           const observation = model.detect(lease?.image ?? video, timestampMs, Boolean(lease), lease?.alpha);
           const frame: PoseFrame = {
-            landmarks: observation.landmarks, worldLandmarks: observation.worldLandmarks, generation, sessionId, frameId: ++frameId, timestampMs,
+            landmarks: observation.landmarks, generation, sessionId, frameId: ++frameId, timestampMs,
             sourceWidthPx: video.videoWidth, sourceHeightPx: video.videoHeight,
           };
           if (!stopped) {

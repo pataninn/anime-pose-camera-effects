@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { POSE_LANDMARKS, type PoseFrame } from '@/entities/pose';
 import { DEFAULT_POSE_MATCH_CONFIG } from './match-config';
 import { matchAkazaPose } from './match-akaza-pose';
-import { createPoseFixture, withImageJoint, withWorldJoint } from './pose-fixtures.test-utils';
+import { createPoseFixture, withImageJoint } from './pose-fixtures.test-utils';
 
 function compactArmFixture(side: 'left' | 'right' = 'left'): PoseFrame {
   let frame = createPoseFixture(side);
@@ -25,7 +25,7 @@ describe('reference stance matcher', () => {
     let frame=createPoseFixture('left');const elbow=frame.landmarks[POSE_LANDMARKS.rightElbow];
     frame=withImageJoint(frame,POSE_LANDMARKS.rightWrist,{x:elbow.x,y:elbow.y,z:NaN});
     for(const index of [POSE_LANDMARKS.leftIndex,POSE_LANDMARKS.rightIndex,POSE_LANDMARKS.leftPinky,POSE_LANDMARKS.rightPinky])frame=withImageJoint(frame,index,{visibility:0,x:NaN});
-    expect(matchAkazaPose({...frame,worldLandmarks:undefined})).toMatchObject({matches:true,matchedArm:'left'});
+    expect(matchAkazaPose({...frame})).toMatchObject({matches:true,matchedArm:'left'});
   });
   it.each([
     [POSE_LANDMARKS.rightElbow,{x:.8,y:.3}],
@@ -78,8 +78,6 @@ describe('reference stance matcher', () => {
     let frame = createPoseFixture('none');
     frame = withImageJoint(frame, POSE_LANDMARKS.leftElbow, { x: 0.25, y: 0.25 });
     frame = withImageJoint(frame, POSE_LANDMARKS.leftWrist, { x: 0.1, y: 0.25 });
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftElbow, { x: -0.5, y: -0.4, z: 0 });
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftWrist, { x: -0.8, y: -0.4, z: 0 });
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
   });
 
@@ -87,22 +85,12 @@ describe('reference stance matcher', () => {
     let frame = createPoseFixture('none');
     frame = withImageJoint(frame, POSE_LANDMARKS.leftElbow, { x: 0.4, y: 0.1 });
     frame = withImageJoint(frame, POSE_LANDMARKS.leftWrist, { x: 0.4, y: 0 });
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftElbow, { x: -0.2, y: -0.7, z: 0 });
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftWrist, { x: -0.2, y: -1, z: 0 });
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
   });
 
-  it('ignores contradictory world geometry when the image-space cluster matches', () => {
-    let frame = compactArmFixture();
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftElbow, { x: -0.5, y: -0.4, z: 0 });
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftWrist, { x: -0.8, y: -0.4, z: 0 });
-    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true });
-  });
 
   it('accepts a folded, non-collinear compact arm without an extension-angle gate', () => {
     let frame = compactArmFixture();
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftElbow, { x: -0.2, y: -0.4, z: -0.5 });
-    frame = withWorldJoint(frame, POSE_LANDMARKS.leftWrist, { x: -0.2, y: -0.4, z: -0.2 });
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true });
   });
 
@@ -123,8 +111,7 @@ describe('reference stance matcher', () => {
     const original = compactArmFixture();
     const scaled: PoseFrame = {
       ...original,
-      landmarks: original.landmarks.map((point) => ({ ...point, x: point.x * 0.8 + 0.1, y: point.y * 0.8 + 0.08, z: point.z * 0.8 })),
-      worldLandmarks: original.worldLandmarks?.map((point) => ({ ...point, x: point.x * 2 + 1, y: point.y * 2 - 2, z: point.z * 2 + 0.3 })),
+      landmarks: original.landmarks.map((point) => ({ ...point, x: point.x * 0.8 + 0.1, y: point.y * 0.8 + 0.08 })),
     };
     expect(matchAkazaPose(scaled)).toMatchObject({ tracking: 'usable', matches: true });
   });
@@ -135,7 +122,7 @@ describe('reference stance matcher', () => {
       ...original,
       sourceWidthPx: 1600,
       sourceHeightPx: 1200,
-      landmarks: original.landmarks.map((point) => ({ ...point, x: point.x * 1280 / 1600, y: point.y * 720 / 1200, z: point.z * 1280 / 1600 })),
+      landmarks: original.landmarks.map((point) => ({ ...point, x: point.x * 1280 / 1600, y: point.y * 720 / 1200 })),
     };
     expect(matchAkazaPose(resized)).toMatchObject({ tracking: 'usable', matches: true });
   });
@@ -165,30 +152,16 @@ describe('reference stance matcher', () => {
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: false });
   });
 
-  it('requires no world/depth data for the 2D cluster rule', () => {
+  it('ignores unused image depth for the 2D cluster rule', () => {
     const original = compactArmFixture();
-    expect(matchAkazaPose({ ...original, worldLandmarks: undefined }).matches).toBe(true);
-    const invalidWorld = withWorldJoint(original, POSE_LANDMARKS.leftWrist, { z: NaN });
-    expect(matchAkazaPose(invalidWorld).matches).toBe(true);
-    const invalidUnusedDepth: PoseFrame = { ...original, landmarks: original.landmarks.map((joint) => ({ ...joint, z: NaN })), worldLandmarks: undefined };
-    expect(matchAkazaPose(invalidUnusedDepth)).toMatchObject({ tracking: 'usable', matches: true });
-  });
-
-  it('accepts compact projected points without estimating forward depth', () => {
-    const original = createPoseFixture();
-    const frame: PoseFrame = {
-      ...original,
-      worldLandmarks: undefined,
-      landmarks: original.landmarks.map((joint) => ({ ...joint, z: 0 })),
-    };
-    expect(matchAkazaPose(frame).matches).toBe(true);
+    const frame = { ...original, landmarks: original.landmarks.map(joint => ({ ...joint, z: NaN })) };
+    expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true });
   });
 
   it('accepts overlapping projected arm joints when body scale and 2D confidence remain usable', () => {
     let frame = createPoseFixture('left');
     frame = withImageJoint(frame, POSE_LANDMARKS.leftElbow, { x: 0.4, y: 0.25, z: NaN });
     frame = withImageJoint(frame, POSE_LANDMARKS.leftWrist, { x: 0.4, y: 0.25, z: NaN });
-    frame = { ...frame, worldLandmarks: undefined };
     expect(matchAkazaPose(frame)).toMatchObject({ tracking: 'usable', matches: true, matchedArm: 'left' });
   });
 
