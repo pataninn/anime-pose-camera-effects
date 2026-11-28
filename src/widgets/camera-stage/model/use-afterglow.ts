@@ -32,7 +32,6 @@ interface Options {
   readonly layoutRef: RefObject<LiveAuraLayout | null>;
   readonly onInterrupt: () => void;
   readonly maskedFrameRef?: RefObject<TrackedMaskedFrame | null>;
-  readonly maskingRequested?: boolean;
   readonly maskState?: MaskState;
 }
 export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, videoRef: RefObject<HTMLVideoElement | null>, options: Options) {
@@ -121,7 +120,7 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
       const latest = current.current;
       const nextPair = latest.maskedFrameRef?.current ?? null;
       if (nextPair !== paired) { paired = nextPair; pairedLayout = nextPair ? deriveAuraLayout(nextPair.frame) : null; }
-      renderer.current?.setMaskedFrame?.(latest.maskingRequested !== false && latest.enabled && (mode.current === 'live' || mode.current === 'releasing') && paired && pairedLayout?.usable
+      renderer.current?.setMaskedFrame?.(latest.enabled && (mode.current === 'live' || mode.current === 'releasing') && paired && pairedLayout?.usable
         ? { image: paired.image, layout: pairedLayout.packet } : null);
       if (performance.now() - lastStatusTime >= 100) {
         const image = paired?.image;

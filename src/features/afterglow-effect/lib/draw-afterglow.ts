@@ -1,4 +1,5 @@
 import type { ProjectedAura } from '@/shared/lib/aura-layout';
+import type { DisplayTransform } from '@/shared/lib/display-transform';
 import { SPARK_SEEDS, risingParticle, type AfterglowFrame } from '../model/animation';
 
 const ICE = '#a6efff';
@@ -82,12 +83,15 @@ function glyph(context: CanvasRenderingContext2D): void {
   context.beginPath(); context.arc(0, 0, 0.055, 0, Math.PI * 2); context.stroke();
 }
 /** Shared animation sample for transparent overlay or paired rear/front artwork passes. */
-export function drawAfterglow(context: CanvasRenderingContext2D, layout: ProjectedAura, frame: AfterglowFrame, layer: 'all' | 'rear' | 'front' = 'all'): void {
+export function drawAfterglow(context: CanvasRenderingContext2D, layout: ProjectedAura, frame: AfterglowFrame, viewport: Pick<DisplayTransform, 'displayWidthPx' | 'displayHeightPx'>, layer: 'all' | 'rear' | 'front' = 'all'): void {
   const { ground, auraWidth, auraHeight, headTop } = layout;
   const radius = layout.radius * frame.radiusFactor;
   context.save();
   context.globalCompositeOperation = 'source-over';
-  context.beginPath(); context.rect(0, headTop, context.canvas.width, Math.max(0, context.canvas.height - headTop)); context.clip();
+  // Projection and the current context transform use CSS pixels, not backing pixels.
+  context.beginPath();
+  context.rect(0, headTop, viewport.displayWidthPx, Math.max(0, viewport.displayHeightPx - headTop));
+  context.clip();
   if (layer !== 'front') {
     softEllipse(context, ground.x, ground.y, radius * 1.08, Math.min(radius * 0.32, ground.y - headTop), 'rgba(35,145,239,0.35)', frame.opacity * 0.85);
     prepareAfterglow(context);

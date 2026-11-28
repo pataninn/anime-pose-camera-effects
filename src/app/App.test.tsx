@@ -9,16 +9,13 @@ vi.mock('@/features/afterglow-effect', () => ({
 }));
 
 describe('camera application', () => {
-  it('lets keyboard users choose simpler effects independently of Effects before starting a camera', async () => {
-    const user=userEvent.setup();render(<App />);
-    const masking=screen.getByRole('checkbox',{name:'Person masking'});
-    expect(masking).toBeChecked();masking.focus();await user.keyboard('[Space]');
-    expect(masking).not.toBeChecked();expect(screen.getByText('Simpler overlay effects selected.')).toBeVisible();
-    await user.click(screen.getByRole('checkbox',{name:'Effects'}));expect(masking).not.toBeChecked();
-    await user.click(masking);expect(masking).toBeChecked();
-    await user.click(screen.getByRole('checkbox',{name:'Effects'}));expect(masking).toBeChecked();
-    expect(screen.getByText('Person masking places the glow behind you when your camera is on.')).toBeVisible();
-    expect(screen.getByRole('button',{name:'Start camera'})).toBeDisabled();
+  it('keeps native effect controls keyboard accessible without exposing a masking preference', async () => {
+    const user = userEvent.setup(); render(<App />);
+    expect(screen.queryByRole('checkbox', { name: 'Person masking' })).not.toBeInTheDocument();
+    const effects = screen.getByRole('checkbox', { name: 'Effects' });
+    effects.focus(); await user.keyboard('[Space]'); expect(effects).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeDisabled();
+    expect(screen.getByText('Fullscreen is unavailable in this view.')).toBeVisible();
   });
   it('lets users disable effects without an active camera session', async () => {
     const user = userEvent.setup();

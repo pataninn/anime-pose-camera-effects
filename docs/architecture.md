@@ -81,3 +81,9 @@ Run commands from `main/`.
 Tests are colocated with their modules. Deterministic pose fixtures cover geometry and timing, while mocked browser boundaries cover resource ownership and controls. Controlled Chrome flows and native model tests provide runtime evidence.
 
 Fixture success does not establish recognition accuracy on a person. Physical-camera trials should record framing, lighting, missed activations, false triggers and perceived masking quality on the target machine.
+
+## UI font assets
+
+The command-deck interface self-hosts Big Shoulders Display (700/900) and Chakra Petch (400/500/600/700) in `public/fonts/`. Both are distributed under SIL Open Font License 1.1; their unchanged license notices are alongside the TTFs. No font service is contacted at runtime.
+
+Sources: [Google Fonts family CSS](https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Chakra+Petch:wght@400;500;600;700&display=swap), [Big Shoulders license](https://github.com/xotypeco/big_shoulders/blob/master/OFL.txt), [Chakra Petch license](https://github.com/google/fonts/blob/main/ofl/chakrapetch/OFL.txt). Retrieved 2026-11-27. Fonts are not modified.

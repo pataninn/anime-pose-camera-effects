@@ -1,6 +1,7 @@
 import { getCanvasBackingSize, type DisplayTransform } from '@/shared/lib/display-transform';
 import { projectAuraLayout, type AuraLayout, type LiveAuraLayout } from '@/shared/lib/aura-layout';
 import { drawAfterglow, prepareAfterglow } from '../lib/draw-afterglow';
+import { fitPreviewProjection } from '../lib/fit-preview';
 import { AFTERGLOW_PREVIEW_DURATION_MS, MAX_EFFECT_FRAME_GAP_MS, sampleAfterglow } from './animation';
 import { createPersonCompositor, validMaskedFrame, type OwnedMaskedFrame } from '@/shared/lib/masked-frame';
 export interface MaskedAuraFrame { readonly image: OwnedMaskedFrame; readonly layout: LiveAuraLayout }
@@ -88,7 +89,8 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
       && masked.image.generation === masked.layout.generation && masked.image.generation === active.packet.generation
       && masked.image.sourceWidthPx === masked.layout.sourceWidthPx && masked.image.sourceHeightPx === masked.layout.sourceHeightPx
       ? masked : null;
-    const projection = projectAuraLayout(active.releasedAtMs === null && pair ? pair.layout.layout : active.current, transform);
+    const sourceProjection = projectAuraLayout(active.releasedAtMs === null && pair ? pair.layout.layout : active.current, transform);
+    const projection = sourceProjection && active.mode === 'preview' ? fitPreviewProjection(sourceProjection, transform) : sourceProjection;
     erase();
     if (!sample || !projection) { active = null; masked = null; renderMode = 'idle'; compositor?.clear(); return; }
     renderMode = active.mode === 'preview' ? 'preview' : 'overlay';
@@ -101,12 +103,12 @@ export function createAfterglowRenderer(canvas: HTMLCanvasElement, clock: Afterg
       if (compositor.prepare(pair.image)) {
         renderMode = 'masked';
         compositor.base(context!, pair.image, transform);
-        drawAfterglow(context!, projection, sample, 'rear');
+        drawAfterglow(context!, projection, sample, transform, 'rear');
         compositor.outline(context!, transform, sample.opacity);
         compositor.person(context!, transform);
-        drawAfterglow(context!, projection, sample, 'front');
-      } else drawAfterglow(context!, projection, sample);
-    } else { compositor?.clear(); drawAfterglow(context!, projection, sample); }
+        drawAfterglow(context!, projection, sample, transform, 'front');
+      } else drawAfterglow(context!, projection, sample, transform);
+    } else { compositor?.clear(); drawAfterglow(context!, projection, sample, transform); }
     context!.restore();
     handle = requestFrame(() => render(expectedGeneration));
   }

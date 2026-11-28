@@ -4,6 +4,7 @@ import { deriveAuraLayout } from '@/entities/pose';
 import { createGroundedPoseFixture } from '@/entities/pose/lib/aura-fixtures.test-utils';
 import { createAfterglowRenderer } from './renderer';
 import type { OwnedMaskedFrame } from '@/shared/lib/masked-frame';
+import { projectAuraLayout } from '@/shared/lib/aura-layout';
 
 const draw = vi.hoisted(() => vi.fn());
 const composite = vi.hoisted(() => ({ prepare:vi.fn(()=>true),base:vi.fn(),outline:vi.fn(),person:vi.fn(),clear:vi.fn(),dispose:vi.fn() }));
@@ -35,18 +36,36 @@ function setup(mirrored = false) {
 }
 afterEach(() => vi.restoreAllMocks());
 describe('sustained aura renderer', () => {
+  it('fits only preview, refits after resize and leaves live projection unchanged', () => {
+    const h = setup();
+    h.renderer.preview(packet(0).layout);
+    h.tick(100, false);
+    const preview = draw.mock.calls.at(-1)![1];
+    const liveProjection = projectAuraLayout(packet(0).layout, h.transform)!;
+    expect(preview.radius).toBeLessThan(liveProjection.radius);
+    h.tick(200, false);
+    expect(draw.mock.calls.at(-1)![1]).toEqual(preview);
+    const narrow = createDisplayTransform({ ...h.transform, displayWidthPx: 360, displayHeightPx: 640 })!;
+    h.renderer.resize(narrow, 0.8); h.tick(300, false);
+    expect(draw.mock.calls.at(-1)![1].radius).toBeLessThan(preview.radius);
+    expect(draw.mock.calls.at(-1)![2].elapsedMs).toBe(300);
+    h.renderer.resize(h.transform, 1);
+    h.renderer.startLive(packet(300));
+    expect(draw.mock.calls.at(-1)![1]).toEqual(liveProjection);
+    h.renderer.dispose();
+  });
   it('composes base/rear/person/front from exact same-frame metadata and falls back without restarting', () => {
     const h=setup(); const layout={...packet(0),generation:1};
     const image:OwnedMaskedFrame={sessionId:1,generation:1,frameId:layout.frameId,timestampMs:0,mediaTimeMs:0,sourceWidthPx:1280,sourceHeightPx:720,captureWidthPx:960,captureHeightPx:540,maskWidthPx:2,maskHeightPx:2,alpha:new Uint8ClampedArray([0,255,255,0]),image:document.createElement('canvas'),disposed:false,dispose:vi.fn()};
     h.renderer.startLive(layout);draw.mockClear();h.renderer.setMaskedFrame!({image,layout});h.tick(100,false);
-    expect(draw.mock.calls.map(call=>call[3])).toEqual(['rear','front']);
+    expect(draw.mock.calls.map(call=>call[4])).toEqual(['rear','front']);
     expect(composite.base.mock.invocationCallOrder.at(-1)).toBeLessThan(draw.mock.invocationCallOrder[0]);
     expect(draw.mock.invocationCallOrder[0]).toBeLessThan(composite.person.mock.invocationCallOrder.at(-1)!);
     expect(composite.outline.mock.invocationCallOrder.at(-1)).toBeLessThan(composite.person.mock.invocationCallOrder.at(-1)!);
     expect(composite.person.mock.invocationCallOrder.at(-1)).toBeLessThan(draw.mock.invocationCallOrder[1]);
     h.renderer.setMaskedFrame!({image:{...image,frameId:999},layout});draw.mockClear();h.tick(150,false);
-    expect(draw.mock.calls).toHaveLength(1);expect(draw.mock.calls[0][3]).toBeUndefined();expect(draw.mock.calls[0][2].elapsedMs).toBe(150);
-    h.renderer.setMaskedFrame!({image:{...image,generation:2},layout});draw.mockClear();h.tick(180,false);expect(draw.mock.calls[0][3]).toBeUndefined();
+    expect(draw.mock.calls).toHaveLength(1);expect(draw.mock.calls[0][4]).toBeUndefined();expect(draw.mock.calls[0][2].elapsedMs).toBe(150);
+    h.renderer.setMaskedFrame!({image:{...image,generation:2},layout});draw.mockClear();h.tick(180,false);expect(draw.mock.calls[0][4]).toBeUndefined();
     h.renderer.dispose();expect(image.dispose).not.toHaveBeenCalled();
   });
   it('applies a lowered head bound immediately while following the same activation', () => {

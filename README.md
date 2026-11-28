@@ -30,11 +30,11 @@ Release the pose to let the effect fade. Release clearly before trying again, an
 | --- | --- |
 | Start / Stop camera | Starts the preview or releases the camera |
 | Effects | Turns the visuals on or off while pose feedback continues |
-| Person masking | Places the glow behind you and adds the blue silhouette outline when an outline is available |
 | Show tracking | Displays the tracked body skeleton |
-| Preview effect | Plays a three-second artwork demo |
+| Preview effect / Stop preview | Plays or stops a three-second artwork demo |
+| Fullscreen / Exit fullscreen | Expands the complete camera stage, effects and controls; Escape also exits |
 
-Person masking starts enabled. If the outline becomes unavailable or slow, the app automatically shows overlay effects. Your system's reduced-motion setting uses a steady glow.
+Person masking is requested automatically. If the outline becomes unavailable or slow, the app automatically shows overlay effects. Your system's reduced-motion setting uses a steady glow.
 
 ## Camera privacy and support
 
@@ -49,7 +49,7 @@ The prototype supports **one person at a time** and targets desktop Chrome. Use 
 | Camera will not open | Check Chrome's camera permission and close other apps using the camera, then retry |
 | Tracking fails to load | Select **Retry tracking** and check that the app's model assets are available |
 | The pose does not activate | Keep both feet and both arms visible, face the camera, and check the on-screen guidance |
-| Masking looks delayed or its edges are uneven | Turn off **Person masking** for simpler overlay effects |
+| Masking looks delayed or its edges are uneven | The app falls back to overlay effects when its processing budget is exceeded; Stop and Start camera retries the outline |
 
 ## Developer documentation
 

@@ -15,7 +15,7 @@ const effect = vi.hoisted(() => ({
 vi.mock('@/features/afterglow-effect', () => ({ createAfterglowRenderer: () => effect }));
 afterEach(() => { document.querySelectorAll('[data-test-stage]').forEach((stage) => stage.remove()); vi.unstubAllGlobals(); });
 
-interface Props { event: PoseTriggerEvent | null; sessionId: number | null; enabled: boolean; phase: TriggerPhase; reducedMotion: boolean; maskingRequested?: boolean }
+interface Props { event: PoseTriggerEvent | null; sessionId: number | null; enabled: boolean; phase: TriggerPhase; reducedMotion: boolean }
 function setup() {
   const stage = document.createElement('div');
   stage.dataset.testStage = 'true';
@@ -41,17 +41,22 @@ function setup() {
     maskedFrameRef.current={frame,image:{sessionId:1,generation:1,frameId:frame.frameId,timestampMs:frame.timestampMs,mediaTimeMs:0,sourceWidthPx:1280,sourceHeightPx:720,captureWidthPx:960,captureHeightPx:540,maskWidthPx:2,maskHeightPx:2,alpha:new Uint8ClampedArray([0,255,255,0]),image:canvas,disposed:false,dispose:vi.fn()}};
     return { sessionId: 1, frameId: result.packet.frameId, timestampMs: result.packet.timestampMs };
   }
-  return { ...view, detected, layoutRef, onInterrupt, callbacks, props: initialProps, tick: () => act(() => { const pending = [...callbacks.values()]; callbacks.clear(); pending.forEach((callback) => callback(performance.now())); }) };
+  return { ...view, detected, maskedFrameRef, layoutRef, onInterrupt, callbacks, props: initialProps, tick: () => act(() => { const pending = [...callbacks.values()]; callbacks.clear(); pending.forEach((callback) => callback(performance.now())); }) };
 }
 describe('grounded stage effect integration', () => {
-  it('switches mask preference and automatic fallback without another activation, clear or release unlock', () => {
-    const h=setup();const event=h.detected();h.rerender({...h.props,event,phase:'playing',maskingRequested:true});h.tick();
-    expect(effect.setMaskedFrame).toHaveBeenLastCalledWith(expect.objectContaining({image:expect.any(Object)}));
-    effect.clear.mockClear();h.rerender({...h.props,event,phase:'playing',maskingRequested:false});h.tick();
+  it('falls back when a paired mask is lost and recovers without another activation or release', () => {
+    const h = setup(); const event = h.detected();
+    h.rerender({ ...h.props, event, phase: 'playing' }); h.tick();
+    expect(effect.setMaskedFrame).toHaveBeenLastCalledWith(expect.objectContaining({ image: expect.any(Object) }));
+    const pair = h.maskedFrameRef.current;
+    effect.clear.mockClear(); h.maskedFrameRef.current = null; h.tick();
     expect(effect.setMaskedFrame).toHaveBeenLastCalledWith(null);
-    h.rerender({...h.props,event,phase:'playing',maskingRequested:true});h.tick();
-    expect(effect.setMaskedFrame).toHaveBeenLastCalledWith(expect.objectContaining({image:expect.any(Object)}));
-    expect(effect.startLive).toHaveBeenCalledOnce();expect(effect.clear).not.toHaveBeenCalled();expect(h.onInterrupt).not.toHaveBeenCalled();expect(effect.release).not.toHaveBeenCalled();h.unmount();
+    h.maskedFrameRef.current = pair; h.tick();
+    expect(effect.setMaskedFrame).toHaveBeenLastCalledWith(expect.objectContaining({ image: expect.any(Object) }));
+    expect(effect.startLive).toHaveBeenCalledOnce();
+    expect(effect.clear).not.toHaveBeenCalled();
+    expect(h.onInterrupt).not.toHaveBeenCalled();
+    expect(effect.release).not.toHaveBeenCalled(); h.unmount();
   });
   it('starts once per event with foot/body geometry and follows without restarting', () => {
     const h = setup(); const event = h.detected();

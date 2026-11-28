@@ -12,8 +12,8 @@ beforeEach(() => { sdk.resolve.mockResolvedValue({}); });
 describe('pinned pose loader', () => {
   it('closes once after a pending mask configuration settles without reviving the owner', async () => {
     let finish!:()=>void;const native={close:vi.fn(),setOptions:vi.fn(()=>new Promise<void>(resolve=>{finish=resolve;}))};sdk.create.mockResolvedValue(native);
-    const model=await loadPoseModel(new AbortController().signal);const operation=model.setMasking!(true);model.close();model.close();expect(native.close).not.toHaveBeenCalled();finish();await operation;expect(native.close).toHaveBeenCalledOnce();expect(model.maskingEnabled).toBe(false);
-    await expect(model.setMasking!(true)).rejects.toMatchObject({name:'AbortError'});
+    const model=await loadPoseModel(new AbortController().signal);const operation=model.disableMasking!();model.close();model.close();expect(native.close).not.toHaveBeenCalled();finish();await operation;expect(native.close).toHaveBeenCalledOnce();expect(model.maskingEnabled).toBe(false);
+    await expect(model.disableMasking!()).rejects.toMatchObject({name:'AbortError'});
   });
   it('copies masks before callback storage is reclaimed, cleans once, and preserves pose on conversion failure', async () => {
     const values = new Float32Array([0, .5, 1, 1]); const close = vi.fn(() => values.fill(0));

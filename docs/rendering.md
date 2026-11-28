@@ -66,14 +66,20 @@ Absent, invalid or stale pairs select live video with transparent overlay effect
 
 A protective processing budget starts at 100 ms across capture, inference, conversion and publication. Three consecutive overruns suppress depth processing and serialize native mask disable. An explicit retry or new tracking session can request depth again. These are configurable protective limits.
 
-Turning Person masking off immediately skips capture and alpha readback. Native mask output may stay enabled to avoid a graph reconfiguration gap, so inference cost can remain. First enable from pose-only, or retry after suppression, serializes CPU/mask configuration on the same task. A genuine tracking gap still follows the normal release rules.
+Person masking is always requested for each new tracking session. There is no separate preference control. Effects off clears the artwork without restarting inference. Mask suppression lasts until tracking retry or a new camera session; mask loss alone can recover with a fresh pair. A genuine tracking gap still follows the normal release rules.
 
 ## Ending and previewing effects
 
-Release freezes the last layout and fades the artwork within 220 ms. Stop, Effects off, hidden tabs, session changes and unmount clear visuals immediately. Preview is a finite three-second artwork demo.
+Release freezes the last layout and fades the artwork within 220 ms. Stop, Effects off, hidden tabs, session changes and unmount clear visuals immediately. Preview is a finite three-second artwork demo. Its complete glyph bloom, aura and possible spark travel fit uniformly inside the actual contained video rectangle with a small margin, recalculated on resize. This uses maximum animation extents, so the fit does not breathe with the intro or moving particles. Live effects retain their full feet-anchored size and natural edge cropping.
 
 ## Quality and performance checks
 
 Native tests verify that the pinned CPU path produces usable masks. Controlled tests cover frame pairing, alpha polarity, layer order, mirror/resize, fallback and disposal.
 
 Hair, fingers and fast movement can show approximate edges or delayed paired images. Assess camera responsiveness and outline quality on the target machine. Timing from a native still-image smoke is specific to that setup and does not establish webcam frame rate or end-to-end latency.
+
+## Fullscreen and presentation
+
+The camera card owns native fullscreen, including its video, Canvas, HUD and controls. Fullscreen events update the action label; Escape restores the same page and button focus. Resize observation updates the shared contain/mirror transform without restarting the camera, model or activation clock. Unsupported or rejected requests leave those resources unchanged.
+
+The ten-segment HUD uses actual hold progress. The readiness pips show aggregate matching readiness, not separate measured pose criteria.

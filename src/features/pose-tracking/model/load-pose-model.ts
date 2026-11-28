@@ -61,15 +61,15 @@ export async function loadPoseModel(signal: AbortSignal, masking = false): Promi
   let configuring: Promise<void> | null = null;
   const closeNative = () => { if (!nativeClosed) { nativeClosed = true; model.close(); } };
   return {
-    get delegate() { return delegate; },
+    delegate,
     get maskingEnabled() { return maskingEnabled; },
-    async setMasking(enabled) {
+    async disableMasking() {
       if (closed) throw new DOMException('Tracking session cancelled.', 'AbortError');
-      const operation = model.setOptions(enabled ? { outputSegmentationMasks: true, baseOptions: { delegate: 'CPU' } } : { outputSegmentationMasks: false });
+      const operation = model.setOptions({ outputSegmentationMasks: false });
       configuring = operation;
       try {
         await operation;
-        if (!closed) { maskingEnabled = enabled; if (enabled) delegate = 'CPU'; }
+        if (!closed) maskingEnabled = false;
       } finally { if (configuring === operation) configuring = null; if (closed) closeNative(); }
     },
     detect(image, timestampMs, copyMask = false, reuseAlpha) {
