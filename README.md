@@ -4,7 +4,7 @@ An anime-inspired camera effect for your browser. Hold the Akaza-inspired pose t
 
 ## Quick start
 
-Install **Node.js 22.12 or newer** and **pnpm 11.8.0**, then run these commands from `main/`.
+Install **Node.js 22.x (22.12 or newer)** and **pnpm 11.8.0**, then run these commands from `main/`.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -56,3 +56,4 @@ The prototype supports **one person at a time** and targets desktop Chrome. Use 
 - [Architecture and development](docs/architecture.md) covers the stack, project structure, runtime assets and check commands.
 - [Pose recognition and tuning](docs/pose-recognition.md) explains the arm rules, thresholds and activation timing.
 - [Rendering and person masking](docs/rendering.md) explains effect sizing, frame pairing, resource limits and fallback behavior.
+- [Vercel deployment](docs/deployment.md) covers project settings and checks after publishing.
