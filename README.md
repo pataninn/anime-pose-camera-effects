@@ -2,6 +2,8 @@
 
 An anime-inspired camera effect for your browser. Hold the Akaza-inspired pose to summon a glowing snowflake floor, rising blue aura and a soft outline around your silhouette.
 
+[Try the live app](https://anime-pose-camera-effects-two.vercel.app/)
+
 ## Quick start
 
 Install **Node.js 22.x (22.12 or newer)** and **pnpm 11.8.0**, then run these commands from `main/`.

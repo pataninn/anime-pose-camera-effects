@@ -8,6 +8,7 @@ const STEP_BACK = 'Step back until both feet are fully visible.';
 
 /** Visual framing only: do not modify the independently tuned squat/arm matcher. */
 export function deriveAuraLayout(frame: PoseFrame, minimumVisibility = 0.55): AuraLayoutResult {
+  // validate source and individual landmarks
   const invalid = (): AuraLayoutResult => ({ usable: false, reason: STEP_BACK });
   if (![frame.sourceWidthPx, frame.sourceHeightPx].every((value) => Number.isFinite(value) && value > 0)) return invalid();
   const point = (index: number): Landmark | null => {

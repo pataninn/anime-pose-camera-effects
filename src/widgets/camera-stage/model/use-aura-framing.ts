@@ -7,6 +7,7 @@ export function useAuraFraming(stageRef: RefObject<HTMLDivElement | null>, video
   const layoutRef = useRef<LiveAuraLayout | null>(null);
   const viewport = useRef({ width: 0, height: 0 });
   const cache = useRef<{ frame: PoseFrame; width: number; height: number; result: { eligible: boolean; reason: string } } | null>(null);
+  //resize
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;

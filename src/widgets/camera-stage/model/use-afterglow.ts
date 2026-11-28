@@ -46,6 +46,7 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
   const [depthMode, setDepthMode] = useState<'waiting' | 'ready' | 'overlay'>('waiting');
   const [previewing, setPreviewing] = useState(false);
 
+  // set up
   useEffect(() => {
     const canvas = canvasRef.current;
     const video = videoRef.current;
@@ -87,6 +88,7 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     };
   }, [canvasRef, videoRef]);
 
+  // settings & session
   useEffect(() => {
     renderer.current?.clear(); mode.current = null;
     setPreviewing(false);
@@ -95,6 +97,7 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     if (changed) options.onInterrupt();
   }, [options.enabled, options.sessionId, options.reducedMotion, options.onInterrupt]);
 
+  //activate event
   useEffect(() => {
     const event = options.event;
     if (!event || event === consumedEvent.current) return;
@@ -108,6 +111,7 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     if (renderer.current?.startLive(packet, { startedAtMs: event.timestampMs, reducedMotion: options.reducedMotion })) mode.current = 'live';
   }, [options.event, options.enabled, options.sessionId, options.phase, options.reducedMotion, options.layoutRef]);
 
+  //live update
   useEffect(() => {
     if (options.sessionId === null) return;
     let handle = 0;
@@ -149,12 +153,14 @@ export function useAfterglow(canvasRef: RefObject<HTMLCanvasElement | null>, vid
     visibility();
     return () => { disposed = true; cancelAnimationFrame(handle); document.removeEventListener('visibilitychange', visibility); };
   }, [options.sessionId]);
-
+  // hidden document
   useEffect(() => {
     const visibility = () => { if (document.hidden) { renderer.current?.clear(); mode.current = null; setPreviewing(false); } };
     document.addEventListener('visibilitychange', visibility);
     return () => document.removeEventListener('visibilitychange', visibility);
   }, []);
+
+  // preview complete
   useEffect(() => {
     if (!previewing) return;
     let disposed = false; let handle = 0;
